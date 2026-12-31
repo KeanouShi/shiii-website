@@ -1,4 +1,7 @@
 import json
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -56,8 +59,26 @@ class Publisher(unittest.TestCase):
             pub.publish()
         self.activate.assert_not_called()
 
+    def test_backup_includes_committed_wal_records(self):
+        # Substitute only the Linux uid switch. Run the real backup in a subprocess.
+        source = self.root/'fixture.db'
+        call = subprocess.run
+        def isolated(command, **kwargs):
+            return call([sys.executable, *command[command.index('-I'):]], **kwargs)
+        db = sqlite3.connect(source)
+        self.addCleanup(db.close)
+        db.execute('PRAGMA journal_mode=WAL')
+        with patch.object(pub, 'DB', source), patch.object(subprocess, 'run', isolated):
+            db.execute('CREATE TABLE vaults(version INTEGER, payload TEXT)')
+            db.execute("INSERT INTO vaults VALUES(5, 'fixture')")
+            db.commit()
+            real_backup()
+            snapshot, = self.root.glob('*.sqlite3')
+            saved = sqlite3.connect(snapshot)
+            self.addCleanup(saved.close)
+            self.assertEqual(saved.execute('SELECT * FROM vaults').fetchall(), [(5,'fixture')])
+
     def test_local_release(self):
-        import subprocess
         def git(*args):
             return subprocess.check_output(['git',*args],cwd=self.root).decode().strip()
         # Exercise real Git without copying the working tree or accessing the network.
@@ -84,3 +105,4 @@ class Publisher(unittest.TestCase):
 
 
 real_fetch,real_verify,real_stage=pub.fetch,pub.verify,pub.stage
+real_backup=pub.backup

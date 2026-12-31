@@ -1,4 +1,4 @@
-import { cost, net, days, held, shift } from './cost.js';
+import { cost, net, days, held, shift, defaults, defaultIcon, icons } from './cost.js';
 
 // Editors all submit one complete item. A failed save leaves the form open.
 const METHODS = ['自己购买', '他人赠予', '抽奖获得'];
@@ -160,7 +160,48 @@ async function thumbnail(file) {
   }
 }
 
-function artChooser(ctx, ui, item, auto) {
+// Shared vocabulary for finding artwork and suggesting a type from a new item's name.
+// The first entry is the exact type from defaults. No personal names are sent anywhere.
+const aliases = {
+  phone:['手机','iPhone'], laptop:['电脑','笔记本','MacBook','台式机'],
+  tablet:['平板','iPad','平板电脑'], watch:['智能手表','Apple Watch','手环','手表'],
+  buds:['耳机','AirPods','蓝牙耳机'], headphones:['头戴耳机','头戴式耳机','AirPods Max'],
+  camera:['相机','单反','微单'], gamepad:['游戏机','手柄','Switch','PS5'],
+  monitor:['其他数码设备','显示屏','显示器'], keyboard:['其他数码设备','机械键盘'],
+  mouse:['其他数码设备'], speaker:['其他数码设备','音响'], router:['其他数码设备'],
+  printer:['其他数码设备'], scooter:['电动车','电瓶车'], motorcycle:['摩托车','摩托'],
+  bike:['自行车','单车','公路车'], car:['汽车','轿车','SUV'],
+  house:['住宅','房子'], chair:['桌椅','椅子','办公椅','餐桌'],
+  wardrobe:['柜子','衣柜'], lamp:['灯具','台灯'], ac:['空调'],
+  cooker:['厨房电器','电饭煲','电饭锅'], vacuum:['清洁电器','扫地机','吸尘器'],
+  shirt:['衣服','外套','衬衫'], shoe:['鞋子','球鞋','跑鞋'],
+  backpack:['箱包','双肩包'], bag:['箱包','包包'], ring:['首饰','钻戒'], necklace:['首饰'],
+  gym:['健身器材','哑铃'], guitar:['乐器'], piano:['乐器','钢琴'], robot:['手办'],
+  tent:['露营装备'], basketball:['球类装备'], racket:['球类装备','网球拍','羽毛球拍'],
+  skis:['滑雪装备'], cream:['护肤品','乳霜'], serum:['护肤品','精华'],
+  lipstick:['化妆品','唇膏'], perfume:['化妆品'], dryer:['美发'],
+  video:['视频会员'], music:['音乐会员'], ai:['AI订阅','ChatGPT','Claude']
+};
+const normalize = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+const catalog = Object.entries(defaults).flatMap(([cat, types]) => types.map(sub => ({
+  cat, sub, key:defaultIcon(cat,sub)
+})));
+const artIndex = Object.entries(icons).map(([key, name]) => {
+  const [sub, ...words] = aliases[key] || [];
+  const match = catalog.find(row => row.sub === sub) || catalog.find(row => row.key === key);
+  const terms = [name, ...words].map(normalize);
+  const search = [key, match?.cat, match?.cat === '家用电器' ? '家电' : '', sub,
+    ...catalog.filter(r=>r.key===key).map(r=>r.sub), ...terms];
+  return { key, name, match, terms, search:normalize(search.join('|')) };
+});
+const nameRules = [
+  ...catalog.map(row => ({...row, term:normalize(row.sub)})),
+  ...artIndex.filter(row=>row.match).flatMap(({match,key,terms}) =>
+    terms.map(term=>({...match, key, term})))
+].filter(row=>row.term.length > 1 && !row.term.startsWith('其他'))
+  .sort((a,b)=>b.term.length-a.term.length);
+
+function artChooser(ctx, ui, item, auto, currentCat) {
   const { get, field, submit, warn } = ui;
   const trigger = get('.hf-picture');
   const panel = get('.hf-picker');
@@ -168,25 +209,42 @@ function artChooser(ctx, ui, item, auto) {
   let image = item?.image || '';
   let icon = item?.icon || auto();
   let manual = icon !== auto();
-  let gridLoaded = false;
+  const grid = get('.hf-art-grid');
+  const search = field('iconSearch');
+  function filterIcons() {
+    const q = normalize(search.value);
+    const cat = currentCat();
+    const recommended = auto();
+    const rank = row => row.key===icon ? 0 : row.key===recommended ? 1 : row.match?.cat===cat ? 2 : 3;
+    const list = artIndex.filter(row=>row.search.includes(q)).sort((a,b)=>rank(a)-rank(b));
+    get('[data-results]').textContent = q ? (list.length ? '找到 ' + list.length + ' 个图标' : '没有匹配的图标')
+      : list.length + ' 个图标 · 同类优先';
+    get('[data-reset-search]').hidden = !search.value;
+    grid.innerHTML = list.map(({key,name}) =>
+      `<button type="button" data-art="${ctx.escape(key)}" aria-label="${ctx.escape(name)}" aria-pressed="${!image && icon===key}">
+        ${ctx.picture({ icon:key }, true)}<span>${ctx.escape(name)}</span>
+      </button>`).join('');
+    grid.scrollTop = 0;
+  }
+  search.oninput = filterIcons;
+  search.onkeydown = e => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      grid.querySelector('button')?.focus();
+    }
+  };
   function preview() {
     if (!manual) icon = auto();
     get('.hf-preview').innerHTML = ctx.picture({ icon, image });
-    for (const button of panel.querySelectorAll('[data-art]')) {
-      button.setAttribute('aria-pressed', String(!image && button.dataset.art === icon));
-    }
+    if (!panel.hidden) filterIcons();
   }
   function toggle(open) {
     // The full set of high-resolution icons is only needed if the chooser opens.
-    if (open && !gridLoaded) {
-      get('.hf-art-grid').innerHTML = Object.entries(ctx.icons).map(([key, name]) =>
-        `<button type="button" data-art="${ctx.escape(key)}" aria-label="${ctx.escape(name)}">
-          ${ctx.picture({ icon:key, image:'' })}<span>${ctx.escape(name)}</span>
-        </button>`).join('');
-      gridLoaded = true;
-      preview();
-    }
     panel.hidden = !open;
+    if (open) {
+      search.value = '';
+      filterIcons();
+    }
     trigger.setAttribute('aria-expanded', String(open));
     if (!open) trigger.focus({ preventScroll: true });
   }
@@ -195,11 +253,16 @@ function artChooser(ctx, ui, item, auto) {
     const button = e.target.closest('button');
     if (!button || submit.disabled) return;
     if (button.hasAttribute('data-upload')) return file.click();
+    if (button.hasAttribute('data-reset-search')) {
+      search.value = '';
+      filterIcons();
+      return search.focus();
+    }
     manual = !!button.dataset.art;
     image = '';
     icon = button.dataset.art || auto();
-    preview();
     toggle(false);
+    preview();
   });
   file.onchange = async () => {
     const [selected] = file.files;
@@ -211,8 +274,8 @@ function artChooser(ctx, ui, item, auto) {
     get('[data-upload] span').textContent = '处理中…';
     try {
       image = await thumbnail(selected);
-      preview();
       toggle(false);
+      preview();
     } catch (reason) {
       warn(reason);
     } finally {
@@ -248,6 +311,11 @@ export function openItemForm(ctx, item = null) {
         <button type="button" data-upload>${ctx.icon('image',17)}<span>选择照片</span></button>
         <button type="button" data-auto>按分类匹配</button>
       </div>
+      <div class="hf-art-search">${ctx.icon('search',17)}
+        <input type="search" name="iconSearch" aria-label="搜索图标" placeholder="搜索图标，如耳机、家电" autocomplete="off" enterkeyhint="search">
+        <button type="button" data-reset-search hidden aria-label="清空搜索">${ctx.icon('close',17)}</button>
+      </div>
+      <p class="hf-muted" role="status" data-results></p>
       <div class="hf-art-grid"></div>
     </div>
     <div class="hf-pair">
@@ -300,7 +368,9 @@ export function openItemForm(ctx, item = null) {
     sub.disabled = !list.length;
   }
   fillTypes(item?.sub);
-  const art = artChooser(ctx, ui, item, () => ctx.defaultIcon(currentCat(), currentSub()));
+  let suggestion;
+  let infer = isNew;
+  const art = artChooser(ctx, ui, item, () => suggestion?.key || ctx.defaultIcon(currentCat(), currentSub()), currentCat);
   function configure() {
     get('.hf-custom').hidden = !!(category.value && sub.value);
     field('otherCat').closest('label').hidden = !!category.value;
@@ -310,8 +380,25 @@ export function openItemForm(ctx, item = null) {
     get('.hf-expiry').hidden = currentCat() !== '会员订阅';
     art.preview();
   }
-  category.onchange = () => { fillTypes(); configure(); };
-  sub.onchange = configure;
+  function manualType() {
+    infer = false;
+    suggestion = null;
+    configure();
+  }
+  category.onchange = () => { fillTypes(); manualType(); };
+  sub.onchange = manualType;
+  function suggestType(e) {
+    if (!infer || e.isComposing) return;
+    const name = normalize(field('itemName').value);
+    const next = nameRules.find(row=>name.includes(row.term));
+    if (suggestion === next) return;
+    suggestion = next;
+    category.value = next?.cat || main;
+    fillTypes(next?.sub);
+    configure();
+  }
+  field('itemName').oninput = suggestType;
+  field('itemName').addEventListener('compositionend', suggestType);
   field('otherCat').oninput = field('otherSub').oninput = configure;
   field('date').oninput = () => { field('expiry').min = field('date').value; };
   field('date').oninput();
@@ -391,9 +478,14 @@ function feeTypes(item) {
 export function openExpense(ctx, item, expense = null) {
   const latest = item.endDate || ctx.today;
   const types = feeTypes(item);
+  const recent = !expense && item.expenses.reduce((last,e)=>!last || e.date>=last.date ? e : last, null);
   if (expense && !types.includes(expense.type)) types.push(expense.type);
+  if (recent && !types.includes(recent.type)) types.push(recent.type);
   const ui = editor(ctx, expense ? '编辑费用' : '添加费用', `
     ${mini(ctx, item)}
+    ${recent ? `<button type="button" class="hf-repeat" data-repeat>
+      <span>${ctx.icon('undo',16)} 沿用上次</span><strong>${ctx.escape(recent.type)} ${ctx.money(recent.amount)}</strong>
+    </button>` : ''}
     ${amountInput('amount', '支出金额', expense?.amount)}
     <div class="hf-pair">
       <label class="field"><span>费用类型</span>
@@ -417,6 +509,12 @@ export function openExpense(ctx, item, expense = null) {
   field('type').onchange = () => {
     field('otherFee').closest('label').hidden = !!field('type').value;
     if (!field('type').value) field('otherFee').focus();
+  };
+  if (recent) get('[data-repeat]').onclick = () => {
+    field('amount').value = inputAmount(recent.amount);
+    field('type').value = recent.type;
+    field('type').dispatchEvent(new Event('change'));
+    field('amount').dispatchEvent(new Event('input', { bubbles:true }));
   };
 
   if (expense) {

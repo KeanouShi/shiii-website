@@ -46,9 +46,15 @@
   display:inline-flex;align-items:center;justify-content:center;
   gap:5px;color:var(--accent);font-size:14px;font-weight:550;min-height:40px;
 }
+.hf-art-search{position:relative;color:var(--muted)}
+.hf-art-search>svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none}
+.hf-art-search input[type=search]{background:var(--surface);padding:0 43px 0 37px;height:44px}
+.hf-art-search input::-webkit-search-cancel-button{display:none}
+.hf-art-search button{position:absolute;top:0;right:0;display:grid;place-items:center;width:44px;height:44px}
+.hf-picker [data-results]{margin:8px 4px}
 .hf-art-grid{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));
-  gap:5px;overflow:auto;max-height:235px;scrollbar-width:thin;overscroll-behavior:contain;
+  gap:5px;overflow:auto;max-height:min(235px,32svh);scrollbar-width:thin;overscroll-behavior:contain;
 }
 .hf-art-grid button{
   display:flex;align-items:center;flex-direction:column;justify-content:flex-start;
@@ -62,6 +68,17 @@
 .hf-art-grid button:hover{background:var(--tint)}
 .hf-art-grid button:focus-visible{outline-offset:-3px}
 .hf-art-grid img{width:48px;height:48px;object-fit:contain}
+.hf-art-grid span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hf-repeat,.hf-repeat span{display:flex;align-items:center;gap:6px}
+.hf-repeat{min-height:44px;justify-content:space-between;padding:8px 13px;color:var(--accent);background:var(--tint);border-radius:14px;font-size:14px}
+.hf-repeat span{flex-shrink:0}
+.hf-repeat strong{font-weight:550;overflow-wrap:anywhere;text-align:right}
+@media (prefers-reduced-motion:no-preference){
+  .hf-picker,.hf-preview img{animation:hf-pop .24s cubic-bezier(.2,.85,.3,1.25)}
+  .hf-art-grid img{transition:transform .22s ease}
+  .hf-art-grid button:is(:hover,:focus-visible) img{transform:translateY(-2px) rotate(-4deg) scale(1.06)}
+  @keyframes hf-pop{from{opacity:0;transform:translateY(5px) scale(.96)}}
+}
 .hf-group{display:grid;gap:7px}
 .hf-options{display:flex;border-radius:14px;background:var(--soft);padding:4px}
 .hf-options label{flex:1;position:relative;cursor:pointer}

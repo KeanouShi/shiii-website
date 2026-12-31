@@ -10,6 +10,14 @@ let dark=localStorage.getItem('huiben.theme')==='dark', hidden=false;
 let page='library', focusId='', detailOpen=false, searching=false, fromSummary=false;
 const clean=()=>({group:'全部',status:'全部状态',category:'',sort:'默认顺序',q:''});
 let filter=clean();
+let compact=localStorage.getItem('huiben.view')==='list';
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function animate(el, frames, duration=320){
+  if(!reduced.matches)el?.animate?.(frames,{duration,easing:'cubic-bezier(.2,.8,.25,1)'});
+}
+function reveal(){
+  animate($('main',root),[{opacity:.4,translate:'0 8px'},{opacity:1,translate:'0 0'}]);
+}
 const groups={'全部':[], '数码':['数码电子'],'家居':['家具家居','家用电器','房产'],'出行':['交通工具','运动户外','服装鞋包'],'其他':[]};
 const group=it=>Object.keys(groups).find(k=>groups[k].includes(it.category))||'其他';
 const money=(val,brief=false)=>hidden?'••••':yuan(val,brief);
@@ -181,6 +189,19 @@ function auth(register=false){
   });
 }
 function profileAction(cmd){
+  if(cmd==='updates'){
+    const {close,root:body}=modal('版本更新',`<div class="updates">
+      <p>回本了么 · V1.2.0</p>
+      <h3>图标增加到 59 个</h3>
+      <p>新增物品时，试试输入“平板”或“沙发”。点名称旁的图片，还能搜索图标或换成自己的照片。</p>
+      <h3>少点几次就能记一笔</h3>
+      <p>点物品库右上角的列表图标，再点物品旁的 ＋ 直接添加费用。“沿用上次”只填类型和金额，核对日期后再保存。</p>
+      <h3>左右滑动，接着看下一件</h3>
+      <p>在详情大图上左右滑动，或点两边的箭头，按当前筛选顺序切换。开启系统的减少动态效果设置可关闭过渡动画。</p>
+      <button class="btn primary">知道了</button></div>`);
+    $('button',body).onclick=close;
+    return;
+  }
   if(cmd==='theme')return changeTheme();
   if(cmd==='mask')return toggleHidden();
   if(demo)return leave(cmd!=='login');
@@ -212,6 +233,7 @@ function profile(main){
     ${demo?'<button class="btn primary" data-cmd="register">注册账号</button>'+row('login','user','登录已有账号'):row('profile','edit','修改昵称')+row('password','lock','修改密码')}
     ${row('theme',dark?'sun':'moon','深色模式',dark?'已开启':'已关闭')}
     ${row('mask',hidden?'eye-off':'eye','隐藏金额',hidden?'已开启':'已关闭')}
+    ${row('updates','box','版本更新','V1.2.0')}
     ${demo?'':row('export','download','导出物品与费用','JSON')+row('logout','logout','退出登录')+row('delete','trash','注销账号','',true)}
     </section>`;
   main.onclick=e=>{
@@ -253,26 +275,80 @@ function filters(){
   };
 }
 function go(next){
-  if(page!==next || detailOpen){page=next;fromSummary=false;detailOpen=false;render();window.scrollTo(0,0)}
+  if(page!==next || detailOpen){page=next;fromSummary=false;detailOpen=false;render();window.scrollTo(0,0);reveal()}
 }
 function back(){
   if(fromSummary)page='summary';
   detailOpen=false;fromSummary=false;render();
-  if(narrow.matches)window.scrollTo(0,listTop);
+  if(narrow.matches){
+    window.scrollTo(0,listTop);
+    const selected=$('.piece[aria-pressed=true]');
+    selected?.focus({preventScroll:true});
+    animate(selected,[{scale:'.95'},{scale:'1.03'},{scale:'1'}]);
+  }
 }
 let listTop=0;
 function openDetail(id){
+  const origin=$('.piece[aria-pressed=true] .art')?.getBoundingClientRect();
   listTop=window.scrollY;
   if(page==='summary'){
     fromSummary=true;page='library';filter=clean();searching=false;
   }
   focusId=typeof id==='object'?id.id:id;
   detailOpen=true;
-  if(narrow.matches||fromSummary){render();window.scrollTo(0,0)}
+  if(narrow.matches||fromSummary){
+    render();window.scrollTo(0,0);
+    const art=$('.hero-art img');
+    if(origin&&art&&narrow.matches){
+      const to=art.getBoundingClientRect();
+      const dx=origin.left+origin.width/2-to.left-to.width/2;
+      const dy=origin.top+origin.height/2-to.top-to.height/2;
+      animate(art,[{translate:`${dx}px ${dy}px`,scale:String(origin.height/to.height)},{translate:'0 0',scale:'1'}],360);
+    }
+  }
   else{
-    drawShelf();const side=$('.inspector');side.scrollTop=0;
+    const side=$('.inspector');
+    const list=filtered();
+    const picked=list.find(it=>it.id===focusId);
+    if(!picked)return;
+    document.querySelectorAll('.piece').forEach(el=>el.setAttribute('aria-pressed',String(list[+el.dataset.i]?.id===focusId)));
+    showItem(side,picked,list);
+    side.scrollTop=0;
     if(side.getBoundingClientRect().bottom<200)window.scrollTo(0,0);
   }
+}
+// Navigate the current filtered order without losing the shelf's scroll position.
+function showItem(side,item,list,mobile=false){
+  detail(side,item,context(),mobile);
+  const hero=$('.hero-art',side);
+  const at=list.indexOf(item);
+  if(list.length<2||at<0)return;
+  hero.insertAdjacentHTML('beforeend',round('prev','上一件','chevron')+round('next','下一件','chevron'));
+  function step(direction){
+    const next=list[(at+direction+list.length)%list.length];
+    focusId=next.id;
+    if(mobile){render();window.scrollTo(0,0)}
+    else openDetail(next.id);
+    const current=$('.hero-art');
+    animate(current.querySelector('img'),[{opacity:0,translate:`${direction*42}px 0`,rotate:`${direction*6}deg`},{opacity:1,translate:'0 0',rotate:'0deg'}]);
+    current.querySelector(direction===1?'[data-cmd=next]':'[data-cmd=prev]').focus({preventScroll:true});
+  }
+  $('[data-cmd=prev]',hero).onclick=()=>step(-1);
+  $('[data-cmd=next]',hero).onclick=()=>step(1);
+  let start;
+  hero.onpointerdown=e=>{
+    if(e.isPrimary && e.pointerType!=='mouse' && !e.target.closest('button')) {
+      start={id:e.pointerId,x:e.clientX,y:e.clientY};
+      hero.setPointerCapture(e.pointerId);
+    }
+  };
+  hero.onpointercancel=()=>{start=null};
+  hero.onpointerup=e=>{
+    if(start?.id!==e.pointerId)return;
+    const x=e.clientX-start.x, y=e.clientY-start.y;
+    start=null;
+    if(Math.abs(x)>48 && Math.abs(x)>Math.abs(y)*1.4)step(x<0?1:-1);
+  };
 }
 function drawShelf(){
   const list=filtered();
@@ -290,14 +366,31 @@ function drawShelf(){
     $('button',grid).onclick=empty?add:()=>{filter=clean();searching=false;render()};
     side.innerHTML='';return;
   }
-  grid.innerHTML=list.map((it,i)=>`<button class="piece" data-i="${i}" aria-pressed="${it.id===focusId}">
-    <span class="art">${picture(it)}${it.status!=='active'?`<small class="tag">${it.single?'单次':escape(stateText[it.status])}</small>`:''}</span>
-    <strong title="${escape(it.name)}">${escape(it.name)}</strong>
-    <span class="daily">${money(cost(it,date))}${!hidden&&!it.single?'<small>/天</small>':''}</span>
-  </button>`).join('');
-  grid.onclick=e=>{const btn=e.target.closest('[data-i]');if(btn)openDetail(list[Number(btn.dataset.i)].id)};
+  grid.innerHTML=list.map((it,i)=>{
+    const label=it.single?'单次':stateText[it.status];
+    const status=it.status==='active'?'':`<small class="tag">${escape(label)}</small>`;
+    const summary=compact?`<small class="meta">${escape(label)} · ${days(it,date)} 天</small>`:'';
+    return `<div class="slot">
+      <button class="piece" data-i="${i}" aria-pressed="${it.id===focusId}">
+        <span class="art">${picture(it,i>=12)}${compact?'':status}</span>
+        <strong title="${escape(it.name)}">${escape(it.name)}</strong>${summary}
+        <span class="daily">${money(cost(it,date))}${!hidden&&!it.single?'<small>/天</small>':''}</span>
+      </button>
+      ${compact?`<button class="round quick-fee" data-fee="${i}" title="添加费用" aria-label="给${escape(it.name)}添加费用">${icon('plus',19)}</button>`:''}
+    </div>`;
+  }).join('');
+  grid.onclick=e=>{
+    const btn=e.target.closest('button');
+    if(!btn)return;
+    if(btn.hasAttribute('data-fee'))return expense(list[+btn.dataset.fee]);
+    if(btn.hasAttribute('data-i')){
+      grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+      btn.setAttribute('aria-pressed','true');
+      openDetail(list[+btn.dataset.i].id);
+    }
+  };
   if(!narrow.matches){
-    detail(side,picked,context());
+    showItem(side,picked,list);
     side.scrollTop=0;
   }
 }
@@ -305,19 +398,37 @@ function library(main){
   const applied=[filter.category,filter.status==='全部状态'?'':filter.status,filter.sort==='默认顺序'?'':filter.sort].filter(Boolean);
   main.innerHTML=`<div class="workspace"><section class="catalog">
     <div class="catalog-head"><h1>物品库 <small id="count"></small></h1>
-    <div class="tools">${round('search','搜索物品') }${round('filter','筛选与排序','filter',24)}</div></div>
+    <div class="tools">${round('view',compact?'切换到陈列柜':'切换到列表',compact?'grid':'list') }${round('search','搜索物品') }${round('filter','筛选与排序','filter',24)}</div></div>
     ${searching?`<label class="searchbox">${icon('search')}<input type="search" placeholder="搜索名称、分类、品牌或城市" aria-label="搜索" value="${escape(filter.q)}">${round('cancel','取消搜索','close',18)}</label>`:''}
     <div class="tabs">${Object.keys(groups).map(k=>`<button data-group="${k}" aria-pressed="${filter.group===k}">${k}</button>`).join('')}</div>
     ${applied.length?`<button class="applied" data-cmd="clear">${escape(applied.join(' · '))} ${icon('close',14)}</button>`:''}
-    <div class="shelf"></div>
+    <div class="shelf${compact?' compact':''}"></div>
   </section><aside class="inspector"></aside></div>`;
   const startSearch=()=>{
     filter.q='';searching=!searching;render();$('.searchbox input')?.focus();
   };
   $('.catalog').onclick=e=>{
     const btn=e.target.closest('button'); if(!btn)return;
-    if(btn.dataset.group){filter.group=btn.dataset.group;filter.category='';render();return}
+    if(btn.dataset.group){
+      const current=$('.tabs [aria-pressed=true]');
+      const offset=current.offsetLeft-btn.offsetLeft;
+      filter.group=btn.dataset.group;filter.category='';
+      render();
+      const tab=$('.tabs [aria-pressed=true]');
+      tab.focus({preventScroll:true});
+      tab.style.setProperty('--offset',offset+'px');
+      tab.parentElement.classList.add('moving');
+      animate($('.shelf'),[{opacity:.3,translate:(offset>0?'-8px':'8px')+' 0'},{opacity:1,translate:'0 0'}]);
+      return;
+    }
     switch(btn.dataset.cmd){
+      case 'view':
+        compact=!compact;
+        localStorage.setItem('huiben.view',compact?'list':'grid');
+        render();
+        $('[data-cmd=view]').focus({preventScroll:true});
+        animate($('.shelf'),[{opacity:.2,translate:'0 10px'},{opacity:1,translate:'0 0'}]);
+        break;
       case 'clear':filter={...clean(),q:filter.q,group:filter.group};render();break;
       case 'cancel':case 'search':startSearch();break;
       case 'filter':filters();break;
@@ -336,7 +447,7 @@ function render(){
   if(narrow.matches && detailOpen && selected){
     root.innerHTML=`<main class="single-view"><header>${round('back','返回','arrow-left')}<h2>物品详情</h2>${round('more','更多操作','more',25)}</header><div class="inspector"></div></main>`;
     $('[data-cmd="back"]').onclick=back;$('[data-cmd="more"]').onclick=()=>menu(selected);
-    detail($('.inspector'),selected,context(),true);
+    showItem($('.inspector'),selected,filtered(),true);
     return;
   }
   const nav=(key,label,symbol)=>`<button data-nav="${key}" ${page===key?'aria-current="page"':''}>${icon(symbol,22)}<span>${label}</span></button>`;

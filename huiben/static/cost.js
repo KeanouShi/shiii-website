@@ -50,12 +50,20 @@ export const defaults = {
 export const icons = {
   phone:'手机', laptop:'笔记本电脑', watch:'智能手表',buds:'无线耳机',camera:'相机',headphones:'头戴耳机',car:'汽车',chair:'休闲椅',case:'行李箱',
   house:'房屋',fridge:'冰箱',washer:'洗衣机',bed:'床',tv:'电视',shirt:'衣服',shoe:'运动鞋',bag:'手提包',clock:'腕表',
-  bike:'自行车',gym:'健身',guitar:'吉他',tent:'帐篷',serum:'精华液',cream:'面霜',dryer:'吹风机',card:'会员卡',box:'其他'
+  bike:'自行车',gym:'健身',guitar:'吉他',tent:'帐篷',serum:'精华液',cream:'面霜',dryer:'吹风机',card:'会员卡',box:'其他',
+  tablet:'平板电脑',gamepad:'游戏手柄',monitor:'显示器',keyboard:'键盘',mouse:'鼠标',speaker:'音箱',router:'路由器',printer:'打印机',
+  scooter:'电动车',motorcycle:'摩托车',sofa:'沙发',lamp:'台灯',wardrobe:'衣柜',ac:'空调',vacuum:'扫地机器人',cooker:'电饭煲',
+  glasses:'眼镜',ring:'戒指',necklace:'项链',lipstick:'口红',perfume:'香水',basketball:'篮球',racket:'网球拍',skis:'滑雪板',
+  piano:'电子琴',robot:'机器人',video:'视频会员',music:'音乐会员',ai:'AI 订阅',backpack:'背包',parking:'车位',storefront:'商铺'
 };
 const mappings = {
-  '手机':'phone','电脑':'laptop','平板':'phone','智能手表':'watch','耳机':'buds','头戴耳机':'headphones','相机':'camera','汽车':'car','自行车':'bike',
+  '手机':'phone','电脑':'laptop','平板':'tablet','智能手表':'watch','耳机':'buds','头戴耳机':'headphones','相机':'camera','汽车':'car','自行车':'bike',
   '电视':'tv','冰箱':'fridge','洗衣机':'washer','床':'bed','床垫':'bed','衣服':'shirt','鞋子':'shoe','行李箱':'case','箱包':'bag','腕表':'clock',
   '露营装备':'tent','骑行装备':'bike','乐器':'guitar','护肤品':'serum','美发':'dryer','健身':'gym','健身器材':'gym',
+  '车位':'parking','商铺':'storefront','摩托车':'motorcycle','电动车':'scooter','游戏机':'gamepad',
+  '空调':'ac','清洁电器':'vacuum','厨房电器':'cooker','沙发':'sofa','灯具':'lamp','柜子':'wardrobe',
+  '眼镜':'glasses','首饰':'ring','珠宝':'necklace','化妆品':'lipstick','球类装备':'basketball','滑雪装备':'skis',
+  '手办':'robot','模型':'robot','视频会员':'video','音乐会员':'music','AI订阅':'ai',
   '房产':'house','数码电子':'laptop','交通工具':'bike','个人养护':'cream','会员订阅':'card','家具家居':'chair','运动户外':'gym'
 };
 export const defaultIcon = (cat,sub) => Object.hasOwn(mappings,sub) ? mappings[sub] : Object.hasOwn(mappings,cat)?mappings[cat]:'box';

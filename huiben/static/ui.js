@@ -1,6 +1,7 @@
 import {icons,defaultIcon} from './cost.js';
 
 const symbols={
+  list:'M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3',
   'plus':'M12 5v14M5 12h14','close':'m6 6 12 12M6 18 18 6','check':'m4 12 5 5L20 6',
   'arrow-left':'M21 12H3m8-8-8 8 8 8','arrow-up':'M12 21V3m-7 7 7-7 7 7','arrow-down':'M12 3v18m-7-7 7 7 7-7',
   'chevron':'m9 5 7 7-7 7','down':'m5 9 7 7 7-7',
@@ -28,10 +29,10 @@ const symbols={
 };
 export const icon=(name,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='more'?3.8:1.85}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${symbols[name]||symbols.box}"/></svg>`;
 export const escape = x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
-export function picture(it) {
+export function picture(it, lazy=false) {
   const slug=Object.hasOwn(icons,it.icon)?it.icon:defaultIcon(it.category,it.sub);
   const own=typeof it.image==='string' && /^data:image\/(jpeg|png|webp);base64,/.test(it.image);
-  return `<img class="product-img${own?' uploaded':''}" draggable="false" src="${own?escape(it.image):'/icons/'+slug+'.png'}" alt="">`;
+  return `<img ${lazy?'loading="lazy" decoding="async" ':''}class="product-img${own?' uploaded':''}" draggable="false" src="${own?escape(it.image):'/icons/'+slug+'.png'}" alt="">`;
 }
 export const wordmark=`<span class="wordmark"><img src="/mark.svg" alt="">回本了么</span>`;
 export const $=(sel,parent=document)=>parent.querySelector(sel);

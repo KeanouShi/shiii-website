@@ -99,7 +99,7 @@ export function detail(el,it,ctx,mobile=false){
   el.onclick=e=>{
     const b=e.target.closest('button');if(!b)return;
     const act=b.dataset.act||b.dataset.cmd;
-    if(act==='jump')el.scrollTo({top:$('.supplement',el).offsetTop-12,behavior:'smooth'});
+    if(act==='jump')el.scrollTo({top:$('.supplement',el).offsetTop-12,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
     if(act==='more')ctx.menu(it);
     if(act==='edit')ctx.edit(it);
     if(act==='expense')ctx.expense(it);
