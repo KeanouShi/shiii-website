@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 154">
+<defs>
+ <linearGradient id="metal" x1="0" y1="0" x2=".9" y2=".25"><stop stop-color="#b3c4c9"/><stop offset=".26" stop-color="#fffefa"/><stop offset=".7" stop-color="#d6dee0"/><stop offset="1" stop-color="#a0b3b9"/></linearGradient>
+ <radialGradient id="glass" cx=".34" cy=".35"><stop stop-color="#76b5c7"/><stop offset=".45" stop-color="#335869"/><stop offset="1" stop-color="#102b3d"/></radialGradient>
+</defs>
+<ellipse cx="114" cy="137" rx="67" ry="5" fill="#203348" opacity=".12"/>
+<g transform="rotate(-10 109 76)" stroke="#19323d" stroke-linejoin="round" stroke-width="2.3">
+ <rect x="38" y="41" width="143" height="84" rx="12" fill="#627f89"/>
+ <path d="M49 44v-9h23v9m71-2V31h23v11" fill="url(#metal)"/>
+ <path d="M82 47v-6l9-15h33l10 18v5" fill="#233f4d"/>
+ <rect x="34" y="38" width="141" height="82" rx="10" fill="url(#metal)"/>
+ <path d="M34 63h141v46H34Z" fill="#354c57"/>
+ <path d="M35 68h25q5 0 5 5v35H35" fill="#122b36"/>
+ <path d="M42 70v34m5-34v34m5-34v34m5-34v34" stroke="#435963" stroke-width="1.4"/>
+ <rect x="45" y="46" width="23" height="10" rx="2" fill="#fffce6"/>
+ <rect x="143" y="44" width="20" height="11" rx="2" fill="#243c47"/>
+ <circle cx="153" cy="75" r="5.3" fill="#fe6234"/>
+ <circle cx="110" cy="80" r="38" fill="#172f3b"/>
+ <circle cx="107" cy="77" r="36" fill="url(#metal)"/>
+ <circle cx="106" cy="77" r="30" fill="#223f4d"/>
+ <circle cx="106" cy="77" r="26.5" fill="none" stroke="#718895" stroke-dasharray="1.4 3.5"/>
+ <circle cx="106" cy="77" r="21" fill="url(#glass)"/>
+ <circle cx="106" cy="77" r="12" fill="#142c3b"/>
+ <ellipse cx="98" cy="68" rx="6" ry="4.5" fill="#ddfcff" opacity=".85" stroke="none"/>
+ <circle cx="116" cy="86" r="3" fill="#94dade" stroke="none"/>
+</g>
+<g stroke="#e56532" stroke-width="3.5" stroke-linecap="round"><path d="m27 44-8-7m18-4-3-10m-13 34-10-2"/></g>
+</svg>

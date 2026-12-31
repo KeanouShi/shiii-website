@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>shiii · 旅行与生活的工具灵感簿</title>
+  <meta name="description" content="从周末漫游到回家选片，记下那些想做成小工具的生活灵感。">
+  <link rel="canonical" href="https://shiii.cn/">
+  <meta property="og:title" content="shiii · 旅行与生活的工具灵感簿">
+  <meta property="og:description" content="出去走走，带一些灵感回来。">
+  <meta property="og:image" content="https://shiii.cn/assets/coast.jpg">
+  <meta property="og:url" content="https://shiii.cn/">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="home.js"></script>
+</head>
+<body id="top">
+  <header>
+    <div class="wrap bar">
+      <a class="logo" aria-label="shiii 首页" href="#top">sh<span aria-hidden="true"><i></i><i></i><i></i></span></a>
+      <nav aria-label="主导航">
+        <a href="#top" aria-current="page">首页</a>
+        <a href="#ideas">灵感簿</a>
+        <button data-open="about" aria-haspopup="dialog">关于</button>
+        <button id="theme" aria-label="切换到深色模式" title="切换到深色模式">
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13a9.2 9.2 0 0 1-10-10 9.2 9.2 0 1 0 10 10Z"/></svg>
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <picture>
+        <source media="(max-width: 680px)" srcset="assets/coast-small.jpg">
+        <img src="assets/coast.jpg" alt="海边的绿色电车从开满绣球花的道口驶过，远处是一片蓝色海面" width="1881" height="836" fetchpriority="high">
+      </picture>
+      <div class="wrap intro">
+        <div class="eyebrow"><span></span>SHIII &nbsp;/&nbsp; PERSONAL LAB</div>
+        <h1 id="headline">出去走走<span>。</span>
+          <svg class="plane" viewBox="0 0 192 93" aria-hidden="true">
+            <path d="M2 84C68 96 98 17 64 33S93 112 147 30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="4 6"/>
+            <path d="M131 16 189 3 157 48 153 27Z" fill="#ff6c40"/>
+            <path d="M153 27 189 3 146 24 145 41Z" fill="#bb4024"/>
+            <path d="m145 41 8-14 2 6Z" fill="#e7512b"/>
+          </svg>
+        </h1>
+        <p>周末沿着陌生的街道，边走边决定下一站。<br>这里记着我想为旅行和日常做的小工具。</p>
+        <a class="cta" href="#ideas">翻开灵感簿<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
+      </div>
+      <span class="caption"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>镰仓 · 海边电车 <b>/</b> AI 绘制</span>
+    </section>
+    <section id="ideas" class="wrap" aria-labelledby="ideas-title">
+      <div class="section-head">
+        <h2 id="ideas-title">灵感簿</h2>
+        <div class="filters" role="group" aria-label="筛选灵感">
+          <button data-filter="all" aria-pressed="true">全部</button>
+          <button data-filter="travel" aria-pressed="false">旅行</button>
+          <button data-filter="life" aria-pressed="false">生活</button>
+        </div>
+      </div>
+      <div class="grid">
+        <article data-group="travel">
+          <div class="art sky"><img src="assets/camera.svg" alt="" width="220" height="154"><small>构思中</small></div>
+          <h3><button data-open="photo" aria-haspopup="dialog">旅途选片<span aria-hidden="true">↗</span></button></h3>
+          <p>从几百张旅行照片里挑出好片，写一篇小红书旅行笔记。</p>
+        </article>
+        <article data-group="travel">
+          <div class="art mint"><img src="assets/map.svg" alt="" width="220" height="154"><small>构思中</small></div>
+          <h3><button data-open="roam" aria-haspopup="dialog">顺路看看<span aria-hidden="true">↗</span></button></h3>
+          <p>去地铁站的路上，多走几分钟，能遇见什么有意思的地方？</p>
+        </article>
+        <article data-group="life">
+          <div class="art peach"><img src="assets/headphones.svg" alt="" width="220" height="154"><small>构思中</small></div>
+          <h3><button data-open="daily" aria-haspopup="dialog">每天多少钱<span aria-hidden="true">↗</span></button></h3>
+          <p>把耳机、电脑和相机的买入价，平摊到它们陪伴我的每一天。</p>
+        </article>
+      </div>
+      <span class="sr" role="status" id="count"></span>
+    </section>
+  </main>
+  <footer class="wrap"><span>© shiii.cn</span><a href="#top">回到顶部 <span aria-hidden="true">↑</span></a></footer>
+  <dialog id="photo" aria-labelledby="photo-title">
+    <div class="art sky"><img src="assets/camera.svg" alt=""></div>
+    <div class="paper"><small>旅行 &nbsp; / &nbsp; 构思中</small><h2 id="photo-title">旅途选片</h2>
+      <p>回家才发现，光是电车驶过的那几秒，就连拍了二十张。哪一张最值得留？</p>
+      <p>我想一次导入整趟旅行的照片，把相似画面放在一起，按清晰度、曝光和构图推荐几张好片。选好后，再用照片里已有的拍摄时间和地点串起行程，生成一篇可以自己改的小红书文案。</p>
+      <p>地点可以隐去，照片由自己拍板。这一页只记录想法，不收集照片。</p>
+    </div>
+  </dialog>
+  <dialog id="roam" aria-labelledby="roam-title">
+    <div class="art mint"><img src="assets/map.svg" alt=""></div>
+    <div class="paper"><small>旅行 &nbsp; / &nbsp; 构思中</small><h2 id="roam-title">顺路看看</h2>
+      <p>离约好的时间还有半小时，走到地铁站只要十二分钟。剩下的时间，够去河边看看吗？</p>
+      <p>我想做一张只给出一两个建议的散步地图。告诉它要去哪里、还有多久，就能看到绕路要多走几分钟、能停留多久，以及最晚该什么时候离开。</p>
+    </div>
+  </dialog>
+  <dialog id="daily" aria-labelledby="daily-title">
+    <div class="art peach"><img src="assets/headphones.svg" alt=""></div>
+    <div class="paper"><small>生活 &nbsp; / &nbsp; 构思中</small><h2 id="daily-title">每天多少钱</h2>
+      <p>一副 1,200 元的耳机，买来 300 天，平均每天 4 元。到了第 600 天，就变成每天 2 元。</p>
+      <p>想给每件大件物品建一张小卡片。记下名称、价格和购买日期，自动配上图标，按持有天数更新日均成本。</p>
+      <p>这些卡片放在一起，就是一份个人物品清单。购入总额和估计现值分开记录，还能看到每件物品的日均成本如何随时间下降。</p>
+    </div>
+  </dialog>
+  <dialog id="about" aria-labelledby="about-title">
+    <img class="about-cover" src="assets/coast-small.jpg" alt="">
+    <div class="paper"><small>SHIII.CN</small><h2 id="about-title">关于 shiii</h2>
+      <p>我喜欢短途旅行。周末找一座城，随便挑一站下车，边走边想接下来去哪儿。</p>
+      <p>有时候，路上冒出来的小问题会跟着我回家。几百张照片怎么挑？相机买了这么久，算下来一天花了多少钱？</p>
+      <p>我把这些念头写在这里，准备慢慢做成自己用得上的小工具。目前灵感簿里的三个想法都还在构思中。</p>
+    </div>
+  </dialog>
+  <template id="close"><form method="dialog"><button class="close" aria-label="关闭" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></form></template>
+</body>
+</html>

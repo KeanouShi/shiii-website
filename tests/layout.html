@@ -1,0 +1,28 @@
+<meta charset="utf-8"><style>body{margin:0;font:13px sans-serif}iframe {border:0;position:absolute;transform-origin:top left;top:38px}pre{white-space:pre-wrap}</style><pre id="status"></pre>
+<script>
+const widths=[390,1366,320,768,1024,680,681,858,1440,1920];
+const report=document.querySelector('#status');
+const check=(test,label)=>{if(!test)report.textContent+=label+' '};
+for (const [i,w] of widths.entries()){
+ const frame=document.createElement('iframe');
+ frame.width=w;
+ frame.height=1410;
+ frame.style.transform='scale('+(i===0?.71:.44)+')';
+ frame.style.left=(i===0?0:i===1?290:950+i*900)+'px';
+ frame.onload=()=>{
+ const d=frame.contentDocument, q=s=>d.querySelector(s),all=s=>Array.from(d.querySelectorAll(s));
+ check(d.documentElement.scrollWidth<=w,'overflow '+w);
+ check(all('img').every(n=>n.naturalWidth>0),'image '+w);
+ q('[data-filter="life"]').click();
+ check(all('article:not([hidden])').length===1,'life '+w);
+ q('[data-filter="travel"]').click();
+ check(all('article:not([hidden])').length===2,'travel '+w);
+ q('[data-filter="all"]').click();
+ for(const b of all('[data-open]')){b.click();check(q('dialog[open]')?.id===b.dataset.open,'dialog');q('dialog[open] .close').click();check(!q('dialog[open]'),'close')}
+ const before=d.documentElement.dataset.mode;
+ q('#theme').click();check(d.documentElement.dataset.mode!==before,'theme');q('#theme').click();
+ report.textContent+=w+'✓ ';
+ };
+ frame.src='../public/index.html';document.body.appendChild(frame);
+}
+</script>
