@@ -12,7 +12,7 @@ let dark=localStorage.getItem('huiben.theme')==='dark', hidden=false;
 let page='library', focusId='', detailOpen=false, searching=false, fromSummary=false;
 const clean=()=>({group:'全部',status:'全部状态',category:'',sort:'默认顺序',q:''});
 let filter=clean();
-const release='1.4.0';
+const release='1.4.1';
 let compact=localStorage.getItem('huiben.view')==='list';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function animate(el, frames, duration=320){
@@ -226,6 +226,8 @@ function profileAction(cmd){
   if(cmd==='updates'){
     const {close,root:body}=modal('版本更新',`<div class="updates">
       <p>回本了么 · V${release}</p>
+      <p>修复手机上获取日期、出售日期的文字偏上和边框越界问题，日期框与同排的实付金额或处理方式对齐。iPhone 窄屏使用 YYYY-MM-DD 显示，保留系统日期选择器和结算逻辑。</p>
+      <details><summary>V1.4.0 · 日均变化与未来试算</summary>
       <h3>这周，日均怎么变了？</h3>
       <p>在总览拖动趋势线选一天和今天对比，点「查看变化」找到影响最大的物品。可以看到多用几天摊薄了多少，追加费用又花了多少。</p>
       <h3>再用一年，每天花多少？</h3>
@@ -236,6 +238,7 @@ function profileAction(cmd){
       <p>添加物品可选常用类型。记费用可点选常用项目，金额支持加 10、50、100 元，保留已输入的小数，保存前能看到费用对日均的影响。</p>
       <h3>更轻快的陈列柜</h3>
       <p>登录前可以切换三件样品试算。陈列柜按图标搭配底色，筛选后卡片移动到新位置。手机上支持系统返回手势。</p>
+      </details>
       <details><summary>V1.3.0 · 标志与趋势</summary>
       <h3>新标志和日均试算</h3>
       <p>紫色钱币是新的应用标志。登录页拖动持有天数，就能看到示例手表每天花多少钱。</p>

@@ -1,1 +1,1 @@
-{"name":"huiben","version":"1.4.0","private":true,"type":"module","scripts":{"test":"node test_cost.js && node test_overview.js && node test_detail.js"}}
+{"name":"huiben","version":"1.4.1","private":true,"type":"module","scripts":{"test":"node test_cost.js && node test_overview.js && node test_detail.js"}}

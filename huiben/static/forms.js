@@ -83,6 +83,19 @@ function editor(ctx, title, markup, action, success) {
   const form = root.querySelector('.hf-form');
   const get = selector => form.querySelector(selector);
   const field = name => form.elements.namedItem(name);
+  // Keep the native iOS picker and its accessible value. A fixed-width date
+  // avoids truncation from localized picker spacing in narrow columns.
+  const dateControl = get('.hf-date-pair input[type=date]');
+  if (dateControl && CSS.supports('selector(:has(+ span))') && CSS.supports('-webkit-touch-callout','none')) {
+    const display = document.createElement('span');
+    display.className = 'hf-date-value';
+    display.setAttribute('aria-hidden','true');
+    dateControl.after(display);
+    const sync = () => { display.textContent = dateControl.value; };
+    dateControl.addEventListener('input', sync);
+    dateControl.addEventListener('change', sync);
+    sync();
+  }
   const error = get('[data-error]');
   error.id = 'hf-error-' + ctx.uuid();
   const submit = get('.hf-submit');
@@ -373,7 +386,7 @@ export function openItemForm(ctx, item = null) {
       <label class="field" hidden><span>类型名称</span><input name="otherSub" maxlength="16" placeholder="输入新类型"></label>
     </div>
     ${choices('method', '获取方式', METHODS, method)}
-    <div class="hf-pair">
+    <div class="hf-pair hf-date-pair">
       ${dateInput('date', '获取日期', item?.date || ctx.today, '', ctx.today)}
       ${amountInput('price', '实付金额', item?.price)}
     </div>
@@ -722,7 +735,7 @@ export function openEnd(ctx, item, selected = null) {
   const maxDate = item.expiry && item.expiry < ctx.today ? item.expiry : ctx.today;
   const ui = editor(ctx, held(item) ? '结束持有' : '修改结算', `
     ${mini(ctx,item)}
-    <div class="hf-pair">
+    <div class="hf-pair hf-date-pair">
       <label class="field"><span>处理方式</span>
         <select name="status">${options(ctx, Object.entries(END).filter(([key]) =>
           key !== 'expired' || item.category === '会员订阅' || terminal === 'expired'), terminal)}</select>

@@ -306,7 +306,7 @@ def create_app(data_dir=None, port=PORT, origin=None):
     def health():
         with database(path) as db:
             db.execute("SELECT version, payload FROM vaults LIMIT 0")
-        return {"version": "1.4.0", "commit": os.getenv("HUIBEN_COMMIT", "local")}
+        return {"version": "1.4.1", "commit": os.getenv("HUIBEN_COMMIT", "local")}
 
     @app.get("/api/me")
     def me(request: Request):

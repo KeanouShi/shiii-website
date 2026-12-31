@@ -120,7 +120,7 @@ async function check(width){
   if(width===390)await click('返回');
   await click('我的');
   await p.click('[data-cmd=updates]');
-  await p.getByText('回本了么 · V1.4.0').waitFor();
+  await p.getByText('回本了么 · V1.4.1').waitFor();
   await click('知道了');
   await closed();
   await context.close();

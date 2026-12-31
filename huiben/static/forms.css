@@ -184,6 +184,23 @@
 .hf-cities button{display:inline-flex;align-items:center;gap:7px;min-height:39px;padding:6px 12px;font-size:14px;overflow-wrap:anywhere;background:var(--soft);border-radius:14px}
 .hf-cities button svg{color:var(--muted);flex-shrink:0}
 .hf-cities button:hover{color:var(--hf-danger)}
+.hf-date-value{display:none}
+/* iOS date controls can size the implicit label column to their native picker. */
+@media (max-width:819px){
+  .hf-date-pair > .field{grid-template-columns:minmax(0,1fr)}
+  .hf-date-pair input[type=date]{
+    -webkit-appearance:none;appearance:none;box-sizing:border-box;
+    display:flex;align-items:center;min-width:0;width:100%;height:46px;
+    padding-block:0;overflow:hidden;white-space:nowrap;
+  }
+  .hf-date-pair input[type=date]:has(+ .hf-date-value){
+    grid-area:2/1;color:transparent;-webkit-text-fill-color:transparent;
+  }
+  .hf-date-pair .hf-date-value{
+    grid-area:2/1;display:flex;align-items:center;pointer-events:none;z-index:1;
+    padding-inline:10px;font-size:16px;font-weight:450;font-variant-numeric:tabular-nums;
+  }
+}
 @media (max-width:420px){
   .hf-form{gap:13px}
   .hf-pair{gap:9px}
