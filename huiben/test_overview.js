@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cost, current, shift, yuan } from './static/cost.js';
-import { flow, span, valueOn, netLabel, series, renderOverview } from './static/overview.js';
+import { flow, span, valueOn, netLabel, series, renderOverview, movement } from './static/overview.js';
 
 // 固定为第二季度首日。当前区间只到今天，历史区间含首尾两天。
 const today = '2024-04-01', first = '2024-02-28';
@@ -83,6 +83,28 @@ assert.equal(sampled.x(sampled.days),356);
 assert.equal(sampled.y(-1234),48);
 assert.ok(samples.every((day,i)=>i===0 || samples[i-1]<day));
 
+// 比较分组内两个日期的余额，新增、退出与持有中的追加费用均按各自日期计入。
+const heldItem = {date:'2024-03-19',price:14000,status:'active',expenses:[
+  {date:'2024-03-25',amount:1400}, {date:'2024-03-26',amount:4200},
+  {date:today,amount:1400}
+]};
+const week = movement([heldItem,watch,idle,gift], 'assets','2024-03-25',today,cost);
+assert.equal(week.before, 2200 + 12000/27);
+assert.equal(week.after, 1500 + 1550);
+assert.equal(week.delta,week.after-week.before);
+assert.deepEqual(week.changes.map(row=>row.item),[idle,heldItem,watch]);
+assert.equal(week.changes[1].fees,400);
+assert.equal(week.changes[1].time,-1100);
+assert.equal(week.changes[1].delta,-700);
+assert.equal(week.changes[2].reason,'已出售');
+assert.equal(movement([watch], 'past', '2024-03-25',today,cost).delta,7000);
+assert.equal(movement([haircut], 'once', '2024-02-27', today,cost).delta,5000);
+assert.deepEqual(movement([pass], 'period', '2024-02-22','2024-02-29',cost).changes,[]);
+assert.equal(movement([pass], 'period', '2024-02-29','2024-03-01',cost).delta,-100);
+assert.equal(movement([tiny,tiny], 'assets', '2024-03-30',today,cost).delta,2/3-2);
+const joined = {...idle,status:'active',method:'自己购买'};
+assert.equal(movement([joined], 'assets', '2024-03-25',today,cost).changes[0].reason,'新购入');
+
 const oldDocument = globalThis.document;
 try {
   let page;
@@ -91,15 +113,19 @@ try {
   const items = [{...watch,id:'abc',name:'手表',sub:'腕表',category:'珠宝配饰',sale:50000}];
   const ctx = {items,today,cost,escape:String,icon:()=>'',picture:()=>'',money:yuan};
   renderOverview(root,ctx);
+  assert.match(page.innerHTML,/较7 天前/);
+  assert.match(page.innerHTML,/data-act="changes"/);
+  assert.match(page.innerHTML,/近 30 天/);
   page.onclick({target:{closest:()=>({dataset:{act:'group',v:'past'}})}});
   assert.match(page.innerHTML,/最终净收益/);
+  assert.doesNotMatch(page.innerHTML,/data-act="changes"/);
   assert.match(page.innerHTML,/净收益 ¥[0-9.]+.天/);
   renderOverview(root,{...ctx,hidden:true,money:()=>'••••'});
   assert.match(page.innerHTML,/最终净收支/);
-  assert.doesNotMatch(page.innerHTML,/净收益|日均成本最高|¥|ov-spark|ov-plot/);
+  assert.doesNotMatch(page.innerHTML,/净收益|日均成本最高|¥|ov-spark|ov-plot|ov-down|ov-up|data-act="changes"/);
   assert.match(page.innerHTML,/按数量/);
 } finally {
   if (oldDocument) globalThis.document=oldDocument;
   else delete globalThis.document;
 }
-console.log('总览的日期区间、收支方向、日均成本、历史结算、消费分组、曲线采样和隐私测试通过');
+console.log('总览的日期区间、收支方向、日均成本、历史结算、消费分组、曲线采样、日均变化归因和隐私测试通过');

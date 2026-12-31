@@ -1,6 +1,7 @@
 import {icons,defaultIcon} from './cost.js';
 
 const symbols={
+  tack:'M10 4l10 10m-2-2-5 2-2 5-6-6 5-2 2-5M8 16l-5 5',
   list:'M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3',
   'plus':'M12 5v14M5 12h14','close':'m6 6 12 12M6 18 18 6','check':'m4 12 5 5L20 6',
   'arrow-left':'M21 12H3m8-8-8 8 8 8','arrow-up':'M12 21V3m-7 7 7-7 7 7','arrow-down':'M12 3v18m-7-7 7 7 7-7',
@@ -51,7 +52,7 @@ export function modal(title,html) {
   document.body.append(el);
   function close(){el.close();el.remove()}
   el.addEventListener('close',()=>el.remove());
-  const saving=()=>!!$('form[inert],button[type=submit]:disabled',el);
+  const saving=()=>!!$('form[inert],button[type=submit]:disabled,[aria-busy=true]',el);
   $('.sheet-head button',el).onclick=()=>{if(!saving())close()};
   let dirty=false;
   const changed=e=>{

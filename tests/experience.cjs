@@ -1,4 +1,4 @@
-// V1.3 full UI regression with separate temporary accounts and SQLite.
+// V1.4 full UI regression with separate temporary accounts and SQLite.
 const {chromium}=require('playwright-core');
 const {spawn}=require('child_process');
 const {randomBytes}=require('crypto');
@@ -26,8 +26,46 @@ async function exercise(width){
   const bounds=await p.locator('.blurb').boundingBox(),trial=await p.locator('.trial').boundingBox();
   assert.ok(trial.y>=bounds.y+bounds.height);
   await fit();
+  await p.click('[data-sample="1"]');
+  assert.equal(await p.innerText('.trial output'),'¥9,840.00');
+  await p.click('[data-sample="2"]');
+  assert.equal(await p.innerText('.trial output'),'¥1,800.00');
+  await slider.press('End');
+  assert.equal(await p.innerText('.trial output'),'¥1.64');
   await p.click('#sample');
+  await p.locator('.piece').nth(2).click();
+  await click('未来试算');
+  assert.equal(await p.innerText('[data-daily]'),'¥4.04');
+  await click('再用365天');
+  assert.equal(await p.innerText('[data-daily]'),'¥3.09');
+  await click('少一天');
+  assert.equal(await p.locator('.forecast input').inputValue(),'364');
+  await p.locator('.forecast input').press('Home');
+  assert.equal(await p.innerText('[data-daily]'),'¥4.50');
+  await click('历史日均');
+  if(mobile){
+    await p.goBack();
+    await p.waitForSelector('.shelf');
+    await p.goForward();
+    await p.waitForSelector('.single-view');
+    await click('返回');
+  }
   await p.click('[data-nav=summary]');
+  const trend=p.locator('.ov-spark input');
+  await trend.press('Home');
+  assert.match(await trend.getAttribute('aria-valuetext'),/¥/);
+  assert.match(await p.innerText('.ov-compare'),/29 天前/);
+  await trend.press('End');
+  assert.match(await p.innerText('.ov-compare'),/7 天前/);
+  await trend.press('Home');
+  await p.click('[data-act=changes]');
+  assert.match(await p.innerText('.ov-details'),/费用.*摊薄/);
+  assert.equal(await p.locator('.ov-change-row').count(),9);
+  await fit();
+  await p.locator('.ov-change-row').first().click();
+  await p.locator('.caption h2').waitFor();
+  if(mobile)await click('返回');
+  else await p.click('[data-nav=summary]');
   await p.locator('[data-act=category]').first().click();
   await p.locator('.ov-clear').waitFor();
   await p.click('[data-act=unrank]');
@@ -37,6 +75,7 @@ async function exercise(width){
   assert.equal(await p.locator('.ov-plot,.ov-spark').count(),0);
   assert.doesNotMatch(await p.innerText('.ov'),/¥|净收入|净收益/);
   await fit();
+  assert.equal(await p.locator('[data-act=changes]').count(),0);
   await p.goto(url+'/?login');
   const credentials={username:randomBytes(8).toString('hex'),password:randomBytes(16).toString('hex')};
   const api=ctx.request;
@@ -55,20 +94,67 @@ async function exercise(width){
   await p.waitForSelector('.piece');
   await fit();
   assert.match(await p.innerText('.daily.gain'),/净收益/);
+  // Long press and secondary click share one menu. Pinning changes default order only.
+  const target=p.locator('.piece').nth(1);
+  if(mobile){
+    const cdp=await ctx.newCDPSession(p);
+    const r=await target.boundingBox();
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+    await p.waitForSelector('dialog [data-cmd=star]');
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+  }else await target.click({button:'right'});
+  await p.click('dialog [data-cmd=star]');
+  await p.locator('.pinned').waitFor();
+  await p.reload();
+  assert.equal(await p.locator('.piece strong').first().textContent(),'平板');
+  assert.equal((await get()).data.items[1].pinned,true);
+  await p.click('[data-nav=profile]');
+  await p.keyboard.press('Control+k');
+  await p.fill('.searchbox input','数码');
+  await p.keyboard.press('ArrowDown');
+  assert.equal(await p.innerText('.piece[aria-pressed=true] strong'),'Watch 42');
+  await p.keyboard.press('Control+Enter');
+  await field('amount').fill('0.31');
+  await p.click('[data-add-yuan="10"]');
+  await p.click('[data-add-yuan="100"]');
+  assert.equal(await field('amount').inputValue(),'110.31');
+  assert.match(await p.innerText('.hf-impact'),/日均.*¥.*→/);
+  const today=await field('date').getAttribute('max');
+  const days=(Date.parse(today)-Date.parse(base.date))/86400000+1;
+  assert.equal(await p.innerText('.hf-impact strong'),'¥'+(1310.31/days).toFixed(2));
+  await p.click('[data-fee-type=""]');
+  assert.ok(await field('otherFee').isVisible());
+  await close();
+  assert.equal((await get()).data.items[0].expenses.length,0);
+  await click('取消搜索');
   await p.keyboard.press('/');
+  const watch=await p.locator('.piece').filter({hasText:'Watch 42'}).locator('img').elementHandle();
+  await p.fill('.searchbox input','未找到任何记录');
+  assert.equal(await p.locator('.piece').count(),0);
   await p.fill('.searchbox input','ｗａｔｃｈ４２');
+  assert.equal(await watch.evaluate(img=>img.isConnected),true);
   assert.equal(await p.locator('.piece').count(),1);
   await p.keyboard.press('Escape');
   await click('筛选与排序');
   await field('category').selectOption('数码电子');
-  await field('sort').selectOption('日均从高到低');
+  await field('sort').selectOption('日均从低到高');
   await click('查看 3 件');
   await click('移除数码电子');
+  assert.equal(await p.locator('.piece strong').first().textContent(),'相机');
   assert.equal(await p.locator('.piece').count(),4);
   assert.equal(await p.locator('.piece strong').last().textContent(),'美甲');
   await click('隐藏金额');
   assert.equal(await p.locator('.daily.gain,.applied,.curve').count(),0);
+  await p.locator('.piece').first().click({button:'right'});
+  await p.click('dialog [data-cmd=expense]');
+  await field('amount').fill('42');
+  assert.equal(await p.locator('.hf-impact').count(),0);
+  await close();
   await click('显示金额');
+  await p.locator('.piece').first().click({button:'right'});
+  await p.click('dialog [data-cmd=star]');
+  await p.locator('.pinned').waitFor({state:'detached'});
   await p.locator('.piece').first().click();
   assert.deepEqual(await p.locator('[data-period]').allTextContents(),['7 天','30 天','90 天','180 天']);
   await click('近7天');
@@ -79,6 +165,10 @@ async function exercise(width){
   await fit();
   await click('添加费用');
   await field('amount').fill('31.25');
+  if(mobile){
+    await p.goBack();
+    assert.equal(await field('amount').inputValue(),'31.25');
+  }
   await p.keyboard.press('Escape');
   assert.equal(await field('amount').inputValue(),'31.25');
   // Simulate a different device updating a different item during editing.
@@ -103,6 +193,13 @@ async function exercise(width){
   await close();
   await p.reload();
   await p.locator('[data-nav=add]:visible').first().click();
+  await p.click('[data-item-type="汽车"]');
+  assert.equal(await field('itemName').inputValue(),'汽车');
+  await field('itemName').fill('自定义名称');
+  await p.click('[data-item-type="手机"]');
+  assert.equal(await field('itemName').inputValue(),'自定义名称');
+  await close();
+  await p.locator('[data-nav=add]:visible').first().click();
   await field('itemName').fill('音乐会员');
   await field('price').fill('100');
   await field('date').fill('2024-01-01');
@@ -116,7 +213,7 @@ async function exercise(width){
   await close();
   assert.deepEqual(errors,[]);
   await ctx.close();
-  console.log(width,'trial, privacy, ranking, filters, chart, multi-tab writes, estimates OK');
+  console.log(width,'samples, projection, changes, privacy, pin, menu, shortcuts, fees, charts, conflicts, estimates OK');
 }
 (async()=>{
   await new Promise((resolve,reject)=>{

@@ -43,6 +43,15 @@
 .hf-price:focus-within b{color:var(--accent)}
 .hf-form .hf-price input[name=amount]{font-size:23px;height:57px;padding-left:36px;letter-spacing:-.02em}
 .hf-price:has(input[name=amount]) b{font-size:19px}
+.hf-expense-amount{position:relative;margin-top:-6px}
+.hf-expense-amount .field{gap:3px}
+.hf-expense-amount .field>span:first-child{display:flex;align-items:center;min-height:44px;padding-right:164px}
+.hf-increments{display:flex;position:absolute;right:0;top:0;gap:3px}
+.hf-increments button{
+  min-height:44px;min-width:48px;padding-inline:7px;touch-action:manipulation;
+  font-weight:600;font-size:14px;color:var(--accent);background:var(--tint);
+  border-block:6px solid transparent;border-radius:14px;background-clip:padding-box;font-variant-numeric:tabular-nums;
+}
 .hf-alert,.hf-muted{font-size:13px;line-height:1.55;margin:0;overflow-wrap:anywhere}
 .hf-alert{color:var(--hf-danger);font-weight:500}
 .hf-muted{color:var(--muted)}
@@ -95,6 +104,36 @@
 .hf-art-grid button:focus-visible{outline-offset:-3px}
 .hf-art-grid img{width:48px;height:48px;object-fit:contain}
 .hf-art-grid span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hf-picker:not([hidden])+.hf-item-types{display:none}
+.hf-shortcuts{
+  display:flex;align-items:center;gap:7px;min-width:0;
+  overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;
+  scroll-snap-type:x proximity;scrollbar-color:var(--line) transparent;
+}
+.hf-shortcuts button{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  flex:none;min-height:44px;padding:3px 12px;border-radius:14px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  font-size:14px;font-weight:550;white-space:nowrap;scroll-snap-align:start;
+}
+.hf-item-types{margin-top:3px}
+.hf-item-types button{padding-left:6px}
+.hf-item-types img{width:32px;height:32px}
+.hf-shortcuts button[aria-pressed=true]{
+  color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line));background:var(--tint);
+}
+.hf-shortcuts button:focus-visible{outline-offset:-3px}
+.hf-fee-types{margin-top:-5px}
+.hf-fee-types button{flex:1 0 auto;max-width:10em}
+.hf-fee-types span{overflow:hidden;text-overflow:ellipsis}
+@media (pointer:coarse){
+  .hf-shortcuts{scrollbar-width:none}
+  .hf-shortcuts::-webkit-scrollbar{display:none}
+}
+@media (hover:hover){
+  .hf-shortcuts button:hover{border-color:var(--accent)}
+  .hf-increments button:hover{color:var(--ink)}
+}
 .hf-repeat,.hf-repeat span{display:flex;align-items:center;gap:6px}
 .hf-repeat{min-height:44px;justify-content:space-between;padding:8px 13px;color:var(--accent);background:var(--tint);border-radius:14px;font-size:14px}
 .hf-repeat span{flex-shrink:0}
@@ -107,6 +146,9 @@
 .hf-estimate strong{font-size:17px;letter-spacing:-.02em;color:var(--accent);overflow-wrap:anywhere}
 @media (prefers-reduced-motion:no-preference){
   .hf-picker,.hf-preview img,.hf-details[open] .hf-pair{animation:hf-pop .24s cubic-bezier(.2,.85,.3,1.25)}
+  .hf-shortcuts button[aria-pressed=true] img{animation:hf-lift .32s ease-out}
+  .hf-form .hf-increments button:active{transform:scale(.90)}
+  @keyframes hf-lift{45%{transform:translateY(-2px) scale(1.1) rotate(-5deg)}}
   .hf-options span,.hf-details summary svg,.hf-form :is(select,input){transition:color .16s,background-color .16s,transform .2s,border-color .16s,box-shadow .16s}
   .hf-art-grid img{transition:transform .22s ease}
   .hf-art-grid button:is(:hover,:focus-visible) img{transform:translateY(-2px) rotate(-4deg) scale(1.06)}
@@ -150,6 +192,8 @@
   .hf-art-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .hf-form input[type=date]{padding-inline:7px;font-size:16px;letter-spacing:-.055em}
   .hf-options span{font-size:13px}
+  .hf-shortcuts{gap:6px}
+  .hf-fee-types button{padding-inline:8px}
 }
 @media (max-width:359px){
   .hf-form .hf-pair:has(input[type=date]){grid-template-columns:minmax(0,1fr)}
@@ -157,7 +201,18 @@
   .hf-price input[name]{padding-left:26px}
   .hf-price b{left:9px}
   .hf-picture{width:64px;height:64px}
+  .hf-shortcuts button{font-size:13px}
   .hf-art-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-height:700px){
+  .hf-form{gap:11px}
+  .hf-mini{padding-block:5px}
+  .hf-mini img{width:40px;height:40px}
+  .hf-form .hf-price input[name=amount]{height:50px}
+  .hf-estimate{min-height:42px;padding-block:7px}
 }
 .hf-quick{display:flex;gap:8px}.hf-quick button{flex:1;min-height:44px;border-radius:13px;background:var(--soft);font-size:14px}
 .hf-quick button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:600}
+
+.hf-impact span{overflow-wrap:anywhere}
+.hf-impact strong{margin-left:auto}

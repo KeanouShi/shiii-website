@@ -1,0 +1,89 @@
+/* Details use the width of the inspector, which also appears as a narrow desktop column. */
+.spark{container-type:inline-size;scroll-margin:64px 0 96px}
+.spark h3{gap:6px;flex-wrap:wrap}
+.chart-track{
+  display:grid;grid-template-columns:1fr 1fr;position:relative;gap:10px;
+  font-size:14px;letter-spacing:-.015em;line-height:1.2
+}
+.chart-track button{white-space:nowrap;min-height:36px;font-weight:650;color:var(--muted);border-radius:8px}
+.chart-track [aria-pressed=true]{color:var(--ink)}
+.chart-track::after{
+  content:"";position:absolute;left:0;bottom:0;width:calc(50% - 5px);height:2.5px;
+  border-radius:2px;background:var(--accent);pointer-events:none
+}
+.chart-track:has([data-track=forecast][aria-pressed=true])::after{translate:calc(100% + 10px) 0}
+.spark .periods{border-radius:12px}
+.spark .periods button{padding-inline:7px;min-height:31px;font-variant-numeric:tabular-nums}
+.spark .curve{border-radius:8px}
+.spark .curve input::-moz-range-thumb{width:1px;height:100%;border:0}
+.spark .guide{pointer-events:none}
+.fee-mark{
+  position:absolute;transform:translate(-50%,-50%);width:8px;height:8px;border-radius:50%;
+  border:2px solid currentColor;background:var(--surface);pointer-events:none
+}
+.spark .reading output{text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.spark .curve:focus-within i,.spark .curve:hover i{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 14%,transparent)}
+.forecast{
+  margin-top:9px;border-radius:18px;padding:12px 14px 10px;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--tint) 75%,var(--surface)),var(--pane) 75%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 12%,transparent);
+  font-size:13px;color:var(--muted);font-weight:500
+}
+.forecast-numbers{display:flex;align-items:baseline;justify-content:space-between;gap:3px 8px;flex-wrap:wrap;overflow-wrap:anywhere}
+.forecast-numbers strong{font-size:23px;font-weight:750;color:var(--accent);letter-spacing:-.035em;line-height:1.2}
+.forecast-numbers small{margin-left:2px;font-size:12px}
+.forecast-numbers [data-drop]{color:var(--ink);font-size:12px;font-weight:600}
+.forecast .curve{margin:10px 6px 8px;height:clamp(50px,7svh,76px)}
+.forecast .curve input{cursor:ew-resize}
+.forecast .guide{opacity:.6;border:0;width:1px;background:linear-gradient(transparent,var(--accent),transparent)}
+.forecast .curve i{
+  width:19px;height:19px;display:grid;place-items:center;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 10%,transparent),0 2px 7px #23106c35
+}
+.forecast .curve i::after{content:"";width:3px;height:7px;border-inline:1px solid var(--surface)}
+.forecast .curve:has(input:active) i{scale:1.14;transform-origin:0 0}
+.forecast-controls{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;text-align:center;gap:4px}
+.forecast-controls b{font-weight:650;color:var(--ink)}
+.forecast-controls time{white-space:nowrap}
+.forecast-controls button{
+  display:grid;place-items:center;aspect-ratio:1;border-radius:50%;background:var(--surface);
+  color:var(--accent);box-shadow:0 1px 5px #12122c12;touch-action:manipulation
+}
+.forecast-controls button[aria-disabled=true]{opacity:.44;cursor:default}
+.forecast-controls [data-step="-1"] svg{rotate:180deg}
+.forecast p{margin:2px auto 0;font-size:12px;text-align:center;text-wrap:balance}
+@container (max-width:338px){
+  .chart-track{font-size:13px;gap:8px}
+  .chart-track::after{width:calc(50% - 4px)}
+  .chart-track:has([data-track=forecast][aria-pressed=true])::after{translate:calc(100% + 8px) 0}
+  .spark .periods button{padding-inline:5px}
+}
+@container (max-width:300px){
+  .chart-track button span{display:none}
+  .chart-track button{min-width:36px}
+  .forecast{padding-inline:9px;font-size:12px}
+  .forecast-numbers strong{font-size:20px}
+  .forecast p{font-size:11px}
+}
+@media(max-height:760px){
+  .inspector .spark{margin-top:11px}
+  .spark .curve{height:50px}
+  .forecast{padding-block:8px}
+  .forecast .curve{height:44px}
+}
+@media(hover:hover){
+  .chart-track button:hover,.spark .periods button:hover{color:var(--accent)}
+  .forecast-controls button[aria-disabled=false]:hover{background:var(--accent);color:var(--surface)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .chart-track::after{transition:translate .26s cubic-bezier(.2,.85,.28,1.12)}
+  .spark .curve i{transition:box-shadow .18s ease}
+  .forecast{animation:forecast-in .24s cubic-bezier(.16,.75,.25,1)}
+  .forecast .curve svg{animation-duration:.36s}
+  .forecast .curve i{animation-duration:.3s;animation-delay:.08s}
+  @keyframes forecast-in{from{opacity:0;translate:0 6px}}
+}
+@media(forced-colors:active){
+  .spark [aria-pressed=true]{outline:1px solid Highlight}
+  .forecast .curve i{background:Highlight}
+}

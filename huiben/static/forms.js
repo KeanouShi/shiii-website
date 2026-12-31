@@ -52,7 +52,7 @@ function dateInput(name, title, value, min = '', max = '') {
 
 function amountInput(name, title, value) {
   return `<label class="field"><span>${title}</span>
-    <span class="hf-price"><b aria-hidden="true">¥</b><input type="text" name="${name}" inputmode="decimal"
+    <span class="hf-price"><b aria-hidden="true">¥</b><input type="text" name="${name}" inputmode="decimal" enterkeyhint="done"
       placeholder="0.00" autocomplete="off" value="${inputAmount(value)}"></span></label>`;
 }
 
@@ -310,8 +310,21 @@ function artChooser(ctx, ui, item, auto, currentCat) {
   return { preview, data: () => ({ icon, image }) };
 }
 
+function commonTypes(items) {
+  const counts = new Map();
+  for (const {category,sub} of items) {
+    if (Object.hasOwn(defaults, category) && defaults[category].includes(sub) && !sub.startsWith('其他')) {
+      counts.set(sub, (counts.get(sub) || 0) + 1);
+    }
+  }
+  const frequent = [...counts.keys()].sort((a,b) => counts.get(b)-counts.get(a)).slice(0,3);
+  const names = new Set([...frequent, '手机','电脑','智能手表','汽车','护肤品','视频会员','耳机','住宅']);
+  return [...names].map(name => catalog.find(row => row.sub === name));
+}
+
 export function openItemForm(ctx, item = null) {
   const isNew = !item;
+  const shortcuts = isNew ? commonTypes(ctx.items) : [];
   const cats = ctx.cats;
   const categories = Object.keys(cats);
   const main = item?.category || (Object.hasOwn(cats, '数码电子') ? '数码电子' : categories[0]);
@@ -344,6 +357,11 @@ export function openItemForm(ctx, item = null) {
       </div>
       <div class="hf-art-grid"></div>
     </div>
+    ${isNew ? `<div class="hf-shortcuts hf-item-types" role="group" aria-label="常用物品类型">
+      ${shortcuts.map(({key,sub}) => `<button type="button" data-item-type="${ctx.escape(sub)}">
+        ${ctx.picture({ icon:key },true)}${ctx.escape(sub)}
+      </button>`).join('')}
+    </div>` : ''}
     <div class="hf-pair">
       <label class="field"><span>物品分类</span>
         <select name="category">${options(ctx, [...categories, ['', '＋ 自定义分类']], main)}</select>
@@ -385,6 +403,7 @@ export function openItemForm(ctx, item = null) {
   const { field, get } = ui;
   const category = field('category');
   const sub = field('sub');
+  const typeButtons = ui.form.querySelectorAll('[data-item-type]');
   const currentCat = () => category.value || field('otherCat').value.trim();
   const currentSub = () => sub.value || field('otherSub').value.trim();
 
@@ -405,16 +424,33 @@ export function openItemForm(ctx, item = null) {
     get('.hf-car').hidden = currentSub() !== '汽车';
     get('.hf-period').hidden = currentCat() !== '个人养护' || (item?.endDate && !item.single);
     get('.hf-expiry').hidden = currentCat() !== '会员订阅';
+    typeButtons.forEach((button,i) => {
+      button.setAttribute('aria-pressed', String(shortcuts[i].cat === category.value && shortcuts[i].sub === sub.value));
+    });
     art.preview();
   }
+  // Only replace a name that a shortcut supplied. Typed names and chosen photos stay put.
+  let suppliedName = false;
   function manualType() {
     infer = false;
     suggestion = null;
+    if (suppliedName) field('itemName').value = sub.value;
     configure();
   }
   category.onchange = () => { fillTypes(); manualType(); };
   sub.onchange = manualType;
+  typeButtons.forEach((button,i) => {
+    button.onclick = () => {
+      const preset = shortcuts[i];
+      category.value = preset.cat;
+      fillTypes(preset.sub);
+      if (!field('itemName').value.trim()) suppliedName = true;
+      sub.dispatchEvent(new Event('change', { bubbles:true }));
+      sub.dispatchEvent(new Event('input', { bubbles:true }));
+    };
+  });
   function suggestType(e) {
+    suppliedName = false;
     if (!infer || e.isComposing) return;
     const name = normalize(field('itemName').value);
     const next = nameRules.find(row=>name.includes(row.term));
@@ -539,21 +575,35 @@ export function openExpense(ctx, item, expense = null) {
   const recent = !expense && item.expenses.reduce((last,e)=>!last || e.date>=last.date ? e : last, null);
   if (expense && !types.includes(expense.type)) types.push(expense.type);
   if (recent && !types.includes(recent.type)) types.push(recent.type);
+  const favorites = [...new Set([recent?.type, ...types].filter(Boolean))].slice(0,3);
   const ui = editor(ctx, expense ? '编辑费用' : '添加费用', `
     ${mini(ctx, item)}
     ${recent ? `<button type="button" class="hf-repeat" data-repeat>
       <span>${ctx.icon('undo',16)} 沿用上次</span><strong>${ctx.escape(recent.type)} ${ctx.money(recent.amount)}</strong>
     </button>` : ''}
-    ${amountInput('amount', '支出金额', expense?.amount)}
+    ${expense ? amountInput('amount', '支出金额', expense.amount) : `
+      <div class="hf-expense-amount">
+        ${amountInput('amount', '支出金额')}
+        <div class="hf-increments" role="group" aria-label="快捷累加金额">
+          ${[10,50,100].map(n => `<button type="button" data-add-yuan="${n}" aria-label="加 ${n} 元">+${n}</button>`).join('')}
+        </div>
+      </div>`}
     <div class="hf-pair">
       <label class="field"><span>费用类型</span>
         <select name="type">${options(ctx, [...types, ['', '＋ 自定义']], expense?.type)}</select>
       </label>
       ${dateInput('date', '支出日期', expense?.date || latest, item.date, latest)}
     </div>
+    ${expense ? '' : `<div class="hf-shortcuts hf-fee-types" role="group" aria-label="常用费用类型">
+      ${[...favorites, ''].map(type => `<button type="button" data-fee-type="${ctx.escape(type)}">
+        <span>${ctx.escape(type || '自定义')}</span>
+      </button>`).join('')}
+    </div>`}
     <label class="field" hidden><span>费用名称</span>
       <input name="otherFee" maxlength="16" autocomplete="off" placeholder="输入费用名称">
     </label>
+    ${ctx.hidden?'':`<output class="hf-estimate hf-impact" aria-live="polite" aria-atomic="true">
+      <span></span><strong></strong></output>`}
     ${item.category === '房产' ? '<p class="hf-muted">已单独录入的家具、家电无需重复记账。</p>' : ''}
     ${expense ? `<button type="button" class="hf-remove">${ctx.icon('trash',16)} 删除费用</button>
       <div class="hf-confirm" hidden>
@@ -564,10 +614,42 @@ export function openExpense(ctx, item, expense = null) {
   `, expense ? '保存修改' : '保存费用', '费用已更新');
 
   const { field, get } = ui;
+  const amountInputField = field('amount');
+  const feeButtons = ui.form.querySelectorAll('[data-fee-type]');
+  function highlightType() {
+    feeButtons.forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.feeType === field('type').value));
+    });
+  }
   field('type').onchange = () => {
+    highlightType();
     field('otherFee').closest('label').hidden = !!field('type').value;
     if (!field('type').value) field('otherFee').focus();
   };
+  highlightType();
+  feeButtons.forEach(button => {
+    button.onclick = () => {
+      field('type').value = button.dataset.feeType;
+      field('type').dispatchEvent(new Event('input', { bubbles:true }));
+      field('type').dispatchEvent(new Event('change', { bubbles:true }));
+    };
+  });
+  ui.form.querySelectorAll('[data-add-yuan]').forEach(button => {
+    // Keep the decimal keyboard up when adjusting an amount in progress.
+    button.onpointerdown = e => {
+      if (document.activeElement === amountInputField) e.preventDefault();
+    };
+    button.onclick = () => {
+      try {
+        const next = cents(amountInputField, true) + Number(button.dataset.addYuan) * 100;
+        if (next >= 1e12) invalid(amountInputField, '金额请小于 100 亿元');
+        amountInputField.value = inputAmount(next);
+        amountInputField.dispatchEvent(new Event('input', {bubbles:true}));
+      } catch (reason) {
+        ui.warn(reason);
+      }
+    };
+  });
   if (recent) get('[data-repeat]').onclick = () => {
     field('amount').value = inputAmount(recent.amount);
     field('type').value = recent.type;
@@ -593,16 +675,43 @@ export function openExpense(ctx, item, expense = null) {
     }), '费用已删除');
   }
 
+  // The preview and the saved record use the same dates, replacements and rounding.
+  function withFee(entry) {
+    const expenses = expense
+      ? item.expenses.map(e => e.id === expense.id ? entry : e)
+      : [...item.expenses, entry];
+    return { ...item, expenses };
+  }
+  const impact = get('.hf-impact');
+  if (impact) {
+    const describe = record => {
+      const sum = record.single ? net(record, ctx.today) : cost(record, ctx.today);
+      return (sum < 0 ? '净收益 ' : '') + ctx.money(Math.abs(sum));
+    };
+    const before = describe(item);
+    const showImpact = () => {
+      const label = item.single ? '合计' : '日均';
+      let after;
+      try {
+        const amount = cents(amountInputField, true);
+        const date = dateValue(field('date'), item.date, latest);
+        if (amount) after = describe(withFee({ amount, date }));
+      } catch (error) {
+        if (!error.input) throw error;
+      }
+      impact.firstElementChild.textContent = after ? label+' '+before+' →' : '当前'+label;
+      impact.lastElementChild.textContent = after || before;
+    };
+    ui.form.addEventListener('input', showImpact);
+    ui.form.addEventListener('change', showImpact);
+    showImpact();
+  }
   ui.onSave(() => {
     const amount = cents(field('amount'));
     if (!amount) invalid(field('amount'), '费用必须大于 0 元');
     const type = field('type').value || requiredText(field('otherFee'), '请填写费用名称');
     const date = dateValue(field('date'), item.date, latest);
-    const entry = { id:expense?.id || ctx.uuid(), type, date, amount };
-    const expenses = expense
-      ? item.expenses.map(e => e.id === expense.id ? entry : e)
-      : [...item.expenses, entry];
-    return { ...item, expenses };
+    return withFee({ id:expense?.id || ctx.uuid(), type, date, amount });
   });
 }
 

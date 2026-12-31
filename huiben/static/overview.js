@@ -67,14 +67,47 @@ function categoryChart(rows, metric, ctx, selected) {
 // Recompute daily held cost based on what was actually in inventory on that date.
 // Sale proceeds affect cash flow only on the sale date. Historical and one-off
 // records instead use cumulative net spending, with no fictional holding period.
+const endedBy = (it, day) => !held(it) &&
+  (day > it.endDate || (day === it.endDate && it.status !== 'expired'));
+function contribution(it, group, day, cost) {
+  if (group === 'once') return net(it, day);
+  if (group === 'past') return it.endDate <= day ? net(it, day) : 0;
+  if (day < it.date) return 0;
+  if (endedBy(it,day)) return 0;
+  return cost(it, day);
+}
 export function valueOn(items, group, day, cost) {
-  if (group === 'once') return count(items, it => net(it, day));
-  if (group === 'past') return count(items, it => it.endDate <= day ? net(it, day) : 0);
-  return count(items, it => {
-    if (day < it.date) return 0;
-    if (!held(it) && (day > it.endDate || (day === it.endDate && it.status !== 'expired'))) return 0;
-    return cost(it, day);
-  });
+  return count(items, it => contribution(it,group,day,cost));
+}
+
+// Compare endpoint balances, not cash flow. Re-price the earlier basket
+// at today's denominators before adding charges that arrived in between.
+export function movement(items, group, start, end, cost) {
+  const changes = [];
+  let before = 0, after = 0;
+  for (const item of items) {
+    const prev = contribution(item,group,start,cost);
+    const now = contribution(item,group,end,cost);
+    before += prev;
+    after += now;
+    const delta = now-prev;
+    if (!delta) continue;
+    const row = {item,delta,prev,now};
+    if (group==='past') row.reason = stateText[item.status]+'结算';
+    else if (group==='once') row.reason = item.date>start ? '新增消费' : '追加费用';
+    else if (item.date>start) row.reason = item.method==='自己购买' ? '新购入' : '新增持有';
+    else if (endedBy(item,end)) row.reason = stateText[item.status];
+    else {
+      const prior = item.expenses.filter(e=>e.date<=start);
+      const rolled = cost({...item,expenses:prior},end);
+      row.fees = now - rolled;
+      row.time = rolled - prev;
+      row.reason = row.fees ? '追加费用' : '持有天数增加';
+    }
+    changes.push(row);
+  }
+  changes.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+  return {before,after,delta:after-before,changes};
 }
 
 // Evenly spaced calendar-day samples. The live marker uses the exact day,
@@ -94,17 +127,83 @@ export function series(start, end, read, limit = 366) {
   return { days, x, y, line, last:values[steps], min, max };
 }
 
-function sparkline(first, today, read) {
-  const days = Math.min(30,dateNum(today)-dateNum(first)+1);
-  if (days < 2) return '';
-  const {line,y,last} = series(shift(today,1-days),today,read);
-  return `<div class="ov-spark"><svg width="100%" height="45" viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id="ov-spark-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="currentColor" stop-opacity=".2"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/>
-    </linearGradient></defs>
-    <polygon points="4,96 ${line} 356,96" fill="url(#ov-spark-fill)"/>
-    <polyline points="${line}" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2" stroke-linejoin="round"/>
-    </svg><i style="top:${y(last)/.96}%"></i><span>近 ${days} 天</span></div>`;
+const signed = (n,money) => {
+  if (!n) return '持平';
+  if (Math.abs(n)<.5) return (n>0?'增加':'减少') + '不足 ¥0.01';
+  return (n>0 ? '+' : '−') + money(Math.abs(n));
+};
+
+function comparison(group,start,ctx,read) {
+  const days = dateNum(ctx.today)-dateNum(start);
+  if (!days) return '<p class="ov-note">明天起可对比每日变化</p>';
+  const delta = read(ctx.today)-read(start);
+  const label = group==='past' ? '净支出' : group==='once' ? '消费' : '';
+  return `<button class="ov-compare" data-act="changes" aria-haspopup="dialog">
+    <span>较${days===1?'昨天':days+' 天前'}${label}</span>
+    <strong class="${delta<0?'ov-down':delta>0?'ov-up':''}">${signed(delta,ctx.money)}</strong>
+    <span>查看变化 ${ctx.icon('chevron',14)}</span>
+  </button>`;
+}
+
+function showMovement(selection,group,start,ctx) {
+  const {today,cost,money,icon,escape} = ctx;
+  const {before,after,delta,changes} = movement(selection,group,start,today,cost);
+  const daily = group==='assets' || group==='period';
+  const metric = daily ? '日均成本' : group==='past' ? '累计净支出' : '累计消费';
+  const rows = changes.map(({item,delta,reason,fees,time})=>{
+    const explanation = fees && time ?
+      `费用 ${signed(fees,money)} · 摊薄 ${signed(time,money)}` : reason;
+    return `<button class="ov-change-row" data-item="${escape(item.id)}">
+      <span class="ov-img">${ctx.picture(item,true)}</span>
+      <span><b>${escape(item.name)}</b><small>${explanation}</small></span>
+      <strong class="${delta<0?'ov-down':'ov-up'}">${signed(delta,money)}</strong>
+      ${icon('chevron',14)}
+    </button>`;
+  }).join('');
+  const {root,close} = ctx.modal(metric+'变化',`<div class="ov-details">
+    <div class="ov-difference">
+      <strong>${signed(delta,money)}${daily && delta?' /天':''}</strong>
+      <p>${shortDate(start)} 至 ${shortDate(today)}</p>
+      <div>${trendAmount(before,money)} ${icon('arrow-up',15)} ${trendAmount(after,money)}</div>
+    </div>
+    ${changes.length ? `<p>按影响大小排序 · ${changes.length} ${group==='once'?'笔':'件'}</p>${rows}`
+      : '<p>两个日期的每项金额都相同。</p>'}
+    <p>${daily ? '按各自当天持有的物品计算。结束持有后不再计入日均成本，出售款计入收支。各项先求和，再四舍五入。'
+      : '比较两个日期的累计金额。'}</p>
+  </div>`);
+  root.onclick = e=>{
+    const btn = e.target.closest('[data-item]');
+    if (!btn) return;
+    close();
+    ctx.openDetail(btn.dataset.item);
+  };
+}
+
+function sparkline(first,ctx,read) {
+  const end=ctx.today;
+  const monthStart=shift(end,-29);
+  const start=first>monthStart ? first : monthStart;
+  if (start===end) return '';
+  const {days,line,y,last,min,max}=series(start,end,read);
+  return `<div class="ov-spark">
+    <div class="ov-flex">
+      <span>近 ${days+1} 天 <small>· 拖动对比</small></span>
+      <output><span>${shortDate(end)}</span> <b>${trendAmount(last,ctx.money)}</b></output>
+    </div>
+    <div class="ov-graph" data-min="${min}" data-max="${max}" data-from="${start}">
+      <svg width="100%" viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="ov-spark-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="currentColor" stop-opacity=".23"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/>
+        </linearGradient></defs>
+        <path d="M4 10H356M4 50H356M4 90H356" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+        <polygon points="4,96 ${line} 356,96" fill="url(#ov-spark-fill)"/>
+        <polyline points="${line}" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <i style="left:${356/3.6}%;top:${y(last)/.96}%"></i>
+      <input type="range" aria-label="查看近 ${days+1} 天的金额，选择日期与今天对比，移到今天恢复默认" min="0" max="${days}" value="${days}" aria-valuetext="${shortDate(end)} ${trendAmount(last,ctx.money)}">
+    </div>
+    <div class="ov-flex ov-baseline"><span>${shortDate(start)}</span><span>今天</span></div>
+  </div>`;
 }
 
 function trendAmount(value, money) {
@@ -119,7 +218,7 @@ function trend(group, { start, end }, ctx, read) {
   return `<div class="ov-trend">
     <div class="ov-flex"><span>${tag}趋势</span>
       <output><span>${shortDate(end)}</span> <b>${trendAmount(last, ctx.money)}</b></output></div>
-    <div class="ov-plot" data-min="${min}" data-max="${max}">
+    <div class="ov-plot" data-from="${start}" data-min="${min}" data-max="${max}">
       <svg width="100%" height="96" viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="ov-lavender" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="currentColor" stop-opacity=".24"/>
@@ -173,7 +272,7 @@ function rankList(rows, rank, expanded, ctx) {
       <strong>${escape(result)}</strong>
     </button>`;
   });
-  if (candidates.length > 5) lines.push(`<button class="ov-more" data-act="more">${expanded ? '收起' : '查看全部 ' + candidates.length + ' 件'}</button>`);
+  if (candidates.length > 5) lines.push(`<button class="ov-more" data-act="more" aria-expanded="${expanded}">${expanded ? '收起' : '查看全部 ' + candidates.length + ' 件'}</button>`);
   return lines.join('');
 }
 
@@ -244,6 +343,9 @@ export function renderOverview(root, ctx) {
       for (const key of ['low','high','price','fees']) delete ranks[key];
     }
     const first = selection.reduce((d,it) => it.date < d ? it.date : d, today);
+    const firstBalance = past ? selection.reduce((d,it)=>it.endDate < d ? it.endDate : d,today) : first;
+    const weekAgo = shift(today,-7);
+    const baseline = firstBalance>weekAgo ? firstBalance : weekAgo;
     let period = span(today, first, interval, offset);
     if (period.end < first) period = span(today, first, interval, offset=0);
     const cash = flow(selection,period);
@@ -268,11 +370,12 @@ export function renderOverview(root, ctx) {
         past ? '<p>已出售、赠送、用完或到期的物品会出现在这里。</p>' : `<button data-act="add">${icon('plus',18)}添加物品</button>`}
     </div>` : `<div class="ov-layout">
       <section class="ov-hero">
-        <div class="ov-flex"><h2>${headline}</h2><span>${countLabel}</span></div>
         <div class="ov-primary">
-          <div class="ov-amount ${!hidden && Math.abs(headlineAmount)>=1e8?'ov-long':''}">${money(Math.abs(headlineAmount))}${daily && !hidden ? '<small> /天</small>' : ''}</div>
-          ${hidden ? '' : sparkline(first,today,read)}
+          <div class="ov-flex"><h2>${headline}</h2><span>${countLabel}</span></div>
+          <div class="ov-amount ${!hidden && Math.abs(headlineAmount)>=1e8?'ov-long':''}">${hidden?money(0):'<i>¥</i>'+money(Math.abs(headlineAmount)).slice(1)}${daily && !hidden ? '<small> /天</small>' : ''}</div>
+          ${hidden ? '' : `<div class="ov-target">${comparison(group,baseline,ctx,read)}</div>`}
         </div>
+        ${hidden ? '' : sparkline(firstBalance,ctx,read)}
         <div class="ov-pairs">
           ${stat(daily?'持有物品实付':'实付金额',money(purchases))}
           ${stat(daily?'持有物品追加费用':'追加费用',money(fees))}
@@ -303,32 +406,56 @@ export function renderOverview(root, ctx) {
     </div>`}`;
     if (focusSelector) page.querySelector(focusSelector)?.focus({ preventScroll:true });
     if (choosing) page.querySelector('.ov-options input')?.focus({preventScroll:true});
-    const slider = page.querySelector('.ov-plot input');
+    let reference=baseline;
+    const target=page.querySelector('.ov-target');
+    bindChart(page.querySelector('.ov-spark input'), read, date=>{
+      const next=date===today?baseline:date;
+      if(reference===next)return;
+      reference=next;
+      target.innerHTML=comparison(group,reference,ctx,read);
+    });
+    bindChart(page.querySelector('.ov-plot input'), read);
+    if(target)target.onclick=e=>{
+      if(!e.target.closest('[data-act=changes]'))return;
+      e.stopPropagation();
+      showMovement(selection,group,reference,ctx);
+    };
+  }
+  function bindChart(slider,read,compare) {
     if (!slider) return;
-    slider.oninput = () => {
-      const date = shift(period.start, +slider.value);
+    const plot = slider.parentElement;
+    let selected=slider.max;
+    function mark(commit=false){
+      const date = shift(plot.dataset.from, +slider.value);
       const value = read(date), amount = trendAmount(value,money);
-      const output = page.querySelector('.ov-trend output');
+      const output = plot.parentElement.querySelector('output');
       output.querySelector('span').textContent = shortDate(date);
       output.querySelector('b').textContent = amount;
       slider.setAttribute('aria-valuetext', shortDate(date)+' '+amount);
-      const plot = slider.parentElement;
       const min = +plot.dataset.min, max = +plot.dataset.max;
       const point = plot.querySelector('i');
       point.style.left = (4 + 352 * +slider.value / +slider.max)/3.6 + '%';
+      plot.style.setProperty('--cursor',point.style.left);
+      if(commit && compare){
+        selected=slider.value;
+        plot.classList.toggle('ov-selected',selected!==slider.max);
+        compare(date);
+      }
       const y = min===max ? 48 : 90 - (value-min)/(max-min)*80;
       point.style.top = Math.min(100,Math.max(0,y/.96)) + '%';
     };
+    slider.oninput = ()=>mark(true);
+    if(compare)slider.onpointerup = ()=>mark(true);
     slider.onpointermove = e => {
       if (e.pointerType!=='mouse' || e.buttons) return;
       const rect = slider.getBoundingClientRect();
       slider.value = Math.round(((e.clientX-rect.left)/rect.width*360-4)/352 * slider.max);
-      slider.oninput();
+      mark();
     };
     slider.onpointerleave = e => {
-      if (e.pointerType !== 'mouse' || slider.matches(':focus-visible')) return;
-      slider.value=slider.max;
-      slider.oninput();
+      if (e.pointerType !== 'mouse'||e.buttons||(!compare&&slider.matches(':focus-visible'))) return;
+      slider.value=selected;
+      mark();
     };
   }
   function updateChooser() {

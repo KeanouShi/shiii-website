@@ -25,11 +25,20 @@ class ServerTests(unittest.TestCase):
         c = self.client
         health = c.get("/api/health").json()
         self.assertEqual(set(health), {"version", "commit"})
-        self.assertEqual(health["version"], "1.3.0")
+        self.assertEqual(health["version"], "1.4.0")
         self.register()
         self.assertEqual(c.get("/api/me").json()["version"], 0)
         self.assertEqual(c.put("/api/vault", json={"version":0, "data":SAMPLE}).status_code, 200)
         self.assertEqual(c.get("/api/me").json()["version"], 1)
+
+    def test_icon_cache_only(self):
+        c = self.client
+        self.assertEqual(c.get("/icons/watch.png").headers["cache-control"], "private, max-age=86400")
+        for url in ["/", "/app.js", "/icons/missing.png"]:
+            self.assertEqual(c.get(url).headers["cache-control"], "no-cache")
+        self.register()
+        for url in ["/api/me", "/api/vault", "/api/health"]:
+            self.assertEqual(c.get(url).headers["cache-control"], "no-store")
 
     def test_disposal_dates(self):
         from datetime import datetime, timedelta

@@ -1,3 +1,5 @@
+import {material,rearrange,gestures} from './shelf.js';
+import {studio,mountStudio} from './studio.js';
 import {todayString,held,stateText,current,days,cost,yuan,defaults,icons,defaultIcon,sampleItems} from './cost.js';
 import {icon,escape,picture,wordmark,$,toast,modal,confirmAction} from './ui.js';
 import {openItemForm,openExpense,openEnd,openCity} from './forms.js';
@@ -10,7 +12,7 @@ let dark=localStorage.getItem('huiben.theme')==='dark', hidden=false;
 let page='library', focusId='', detailOpen=false, searching=false, fromSummary=false;
 const clean=()=>({group:'全部',status:'全部状态',category:'',sort:'默认顺序',q:''});
 let filter=clean();
-const release='1.3.0';
+const release='1.4.0';
 let compact=localStorage.getItem('huiben.view')==='list';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function animate(el, frames, duration=320){
@@ -110,18 +112,31 @@ const edit=it=>guard(()=>openItemForm(context(),it));
 const expense=(it,e)=>guard(()=>openExpense(context(),it,e));
 const end=(it,status)=>guard(()=>openEnd(context(),it,status));
 const city=it=>guard(()=>openCity(context(),it));
-function menu(it){
+function menu(it,quick=false){
   const active=held(it), idle=it.status==='idle';
   const {root:box,close}=modal(it.name,
+    (quick?row('expense','plus','添加费用'):'')+
+    row('star','tack',it.pinned?'取消置顶':'置顶物品',it.pinned?'':'默认排序时优先显示')+
     row('edit','edit','编辑物品')+
     (active?row('idle',idle?'sun':'moon',idle?'恢复使用':'标为闲置')+row('end','box','结束持有','出售、赠送、用完等'):
       it.single?'':row('end','box','修改结算')+row('restore','undo','恢复持有'))+
     row('delete','trash','删除物品','',true));
   box.onclick=e=>{
     const btn=e.target.closest('[data-cmd]'); if(!btn)return;
+    if(box.hasAttribute('aria-busy'))return;
+    if(btn.dataset.cmd==='star'&&!demo){
+      box.setAttribute('aria-busy','true');
+      const next={...it,pinned:!it.pinned};
+      storeItems(items.map(x=>x.id===it.id?next:x),next).then(()=>{
+        close();rearrange(render);
+        toast(next.pinned?(filter.sort==='默认顺序'?'已置顶':'已置顶，切回默认顺序时生效'):'已取消置顶');
+      }).catch(err=>{box.removeAttribute('aria-busy');toast(err.message)});
+      return;
+    }
     close();
     guard(()=>{
       switch(btn.dataset.cmd){
+        case 'expense':return expense(it);
         case 'edit':return edit(it);
         case 'end':return end(it);
         case 'idle':return confirmAction(idle?'恢复使用':'标为闲置',idle?'恢复后会重新标为使用中。':'闲置期间仍计入持有天数，日均成本会继续变化。','确定',
@@ -183,16 +198,7 @@ function auth(register=false){
   root.innerHTML=`<main class="welcome"><section class="poster">
     ${wordmark}
     <div class="blurb"><h1>买都买了，<br>一天花了<span>多少钱？</span></h1></div>
-    <div class="scene">
-      <div class="orbit"></div>
-      <div class="object watch">${picture({icon:'watch'})}</div>
-      <div class="trial">
-        <div class="trial-head"><span>智能手表 · ¥3,600</span><span>试算</span></div>
-        <output for="duration">¥4.50</output><small> / 天</small>
-        <label for="duration">持有 <b>800</b> 天</label>
-        <input id="duration" aria-label="试算持有天数" type="range" min="1" max="1095" value="800">
-      </div>
-    </div>
+    ${studio}
   </section>
   <section class="access"><div>
     <h2>${register?'创建账号':'欢迎回来'}</h2>
@@ -206,16 +212,8 @@ function auth(register=false){
     <div class="switcher">${register?'已有账号？':'还没有账号？'} <button id="switch">${register?'去登录':'立即注册'}</button></div>
     <button id="sample">${icon('grid',17)} 看看示例物品库 ${icon('chevron',15)}</button>
   </div></section></main>`;
-  const slider=$('#duration');
-  slider.oninput=()=>{
-    const count=Number(slider.value);
-    const daily=yuan(360000/count);
-    $('.trial b').textContent=count;
-    $('.trial output').textContent=daily;
-    slider.style.setProperty('--progress',((count-1)/1094*100)+'%');
-    slider.setAttribute('aria-valuetext',`${count} 天，每天 ${daily}`);
-  };
-  slider.oninput();
+  mountStudio(animate);
+  animate($('.access>div'),[{opacity:.35,translate:'0 10px'},{opacity:1,translate:'0 0'}]);
   $('#switch').onclick=()=>auth(!register);
   $('#sample').onclick=showDemo;
   bindForm(root,async fields=>{
@@ -228,6 +226,17 @@ function profileAction(cmd){
   if(cmd==='updates'){
     const {close,root:body}=modal('版本更新',`<div class="updates">
       <p>回本了么 · V${release}</p>
+      <h3>这周，日均怎么变了？</h3>
+      <p>在总览拖动趋势线选一天和今天对比，点「查看变化」找到影响最大的物品。可以看到多用几天摊薄了多少，追加费用又花了多少。</p>
+      <h3>再用一年，每天花多少？</h3>
+      <p>打开持有中物品的「未来试算」，按今天的净支出预览接下来 365 天。历史曲线上的圆点标出了追加费用。</p>
+      <h3>常用物品放前面</h3>
+      <p>长按或右键点卡片，可以直接记费用，也可以置顶。置顶只影响默认顺序。在电脑上用 ⌘ K 或 Ctrl K 搜索，↑ ↓ 选择，回车打开，按住 ⌘ 或 Ctrl 再回车就能记账。</p>
+      <h3>少填几次表</h3>
+      <p>添加物品可选常用类型。记费用可点选常用项目，金额支持加 10、50、100 元，保留已输入的小数，保存前能看到费用对日均的影响。</p>
+      <h3>更轻快的陈列柜</h3>
+      <p>登录前可以切换三件样品试算。陈列柜按图标搭配底色，筛选后卡片移动到新位置。手机上支持系统返回手势。</p>
+      <details><summary>V1.3.0 · 标志与趋势</summary>
       <h3>新标志和日均试算</h3>
       <p>紫色钱币是新的应用标志。登录页拖动持有天数，就能看到示例手表每天花多少钱。</p>
       <h3>找物品，少绕路</h3>
@@ -235,7 +244,7 @@ function profileAction(cmd){
       <h3>看清每天的变化</h3>
       <p>详情页可以切换时间范围，拖动曲线逐日查看。总览可按分类看排行，新增物品时能预览成本。</p>
       <h3>保护编辑中的内容</h3>
-      <p>误点弹窗外部时保留输入。其他页面改了同一件物品时会提示核对，避免覆盖。</p>
+      <p>误点弹窗外部时保留输入。其他页面改了同一件物品时会提示核对，避免覆盖。</p></details>
       <details><summary>V1.2.0 · 图标与快速记账</summary>
       <p>支持 59 个图标、名称匹配、列表快速记账、沿用上次费用，以及左右滑动切换物品。</p></details>
       <button class="btn primary">知道了</button></div>`);
@@ -296,11 +305,12 @@ const byDaily=sign=>(a,b)=>{
 };
 const moneySorts=new Set(['日均从高到低','日均从低到高','实付从高到低']);
 const sorters={
-  默认顺序:null,最近购入:(a,b)=>b.date.localeCompare(a.date),
+  默认顺序:(a,b)=>Number(!!b.pinned)-Number(!!a.pinned),最近购入:(a,b)=>b.date.localeCompare(a.date),
   '日均从高到低':byDaily(-1),'日均从低到高':byDaily(1),
   '实付从高到低':(a,b)=>b.price-a.price,'持有最久':(a,b)=>days(b,date)-days(a,date)
 };
 const normalizeSearch=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
+const searchIndex=new WeakMap();
 function filtered(settings=filter){
   const {group:g,status,category,sort,q}=settings;
   const words=q.trim().split(/\s+/).filter(Boolean).map(normalizeSearch);
@@ -309,8 +319,10 @@ function filtered(settings=filter){
     if(category && category!==it.category)return false;
     if(status==='持有中'?!held(it):status==='已结束'?held(it):status!=='全部状态' && status!==stateText[it.status]) return false;
     if(!words.length)return true;
-    const text=normalizeSearch([it.name,it.brand,it.model,it.category,it.sub,...(it.cities||[])].join('|'));
-    return words.every(w=>text.includes(w));
+    if(!searchIndex.has(it)){
+      searchIndex.set(it,normalizeSearch([it.name,it.brand,it.model,it.category,it.sub,...(it.cities||[])].join('|')));
+    }
+    return words.every(w=>searchIndex.get(it).includes(w));
   });
   return sorters[sort]?list.sort(sorters[sort]):list;
 }
@@ -333,17 +345,35 @@ function filters(){
   };
   form.onchange=count;
   count();
-  $('button',box).onclick=()=>{filter=clean();searching=false;close();render()};
+  $('button',box).onclick=()=>{filter=clean();searching=false;close();rearrange(render)};
   form.onsubmit=e=>{
     e.preventDefault();
     filter=preview();
-    close();render();
+    close();rearrange(render);
   };
 }
 function go(next){
-  if(page!==next || detailOpen){page=next;fromSummary=false;detailOpen=false;render();window.scrollTo(0,0);reveal()}
+  if(page===next&&!detailOpen)return;
+  const prev=$('.mast [aria-current]')?.getBoundingClientRect();
+  page=next;fromSummary=false;detailOpen=false;
+  render();window.scrollTo(0,0);reveal();
+  const btn=$('.mast [aria-current]');
+  if(prev && btn && !narrow.matches){
+    const dist=prev.left-btn.getBoundingClientRect().left;
+    btn.style.setProperty('--travel',dist+'px');
+    btn.classList.add('arriving');
+  }
+  if(btn&&narrow.matches)animate($('svg',btn),[{scale:'.78'},{scale:'1.14'},{scale:'1'}]);
 }
+// Keep only a non-identifying route marker. No item IDs or filters go into the URL.
 function back(){
+  if(history.state?.huibenDetail){
+    history.back();
+    return;
+  }
+  restoreList();
+}
+function restoreList(){
   if(fromSummary)page='summary';
   detailOpen=false;fromSummary=false;render();
   if(narrow.matches){
@@ -358,8 +388,23 @@ function back(){
   }
 }
 let listTop=0;
+window.addEventListener('popstate',()=>{
+  if(!user&&!demo)return;
+  if(!history.state?.huibenDetail && detailOpen && narrow.matches){
+    const sheet=$('dialog[open]');
+    if(sheet){
+      history.pushState({huibenDetail:true},'');
+      // Share Escape's dirty/saving checks with a browser Back gesture.
+      sheet.dispatchEvent(new Event('cancel',{cancelable:true}));
+    }else restoreList();
+  }else if(history.state?.huibenDetail){
+    if(narrow.matches&&items.some(it=>it.id===focusId))openDetail(focusId);
+    else history.replaceState(null,'');
+  }
+});
 function openDetail(id){
   const origin=$('.piece[aria-pressed=true] .art')?.getBoundingClientRect();
+  if(narrow.matches&&!history.state?.huibenDetail)history.pushState({huibenDetail:true},'');
   listTop=window.scrollY;
   if(page==='summary'){
     fromSummary=true;page='library';filter=clean();searching=false;
@@ -383,6 +428,7 @@ function openDetail(id){
     if(!picked)return;
     document.querySelectorAll('.piece').forEach(el=>el.setAttribute('aria-pressed',String(list[+el.dataset.i]?.id===focusId)));
     showItem(side,picked,list);
+    animate($('.hero-art img',side),[{opacity:.3,scale:'.88',translate:'0 10px'},{opacity:1,scale:'1',translate:'0 0'}]);
     side.scrollTop=0;
     if(side.getBoundingClientRect().bottom<200)window.scrollTo(0,0);
   }
@@ -390,6 +436,8 @@ function openDetail(id){
 // Navigate the current filtered order without losing the shelf's scroll position.
 function showItem(side,item,list,mobile=false){
   detail(side,item,context(),mobile);
+  const stage=mobile?side.parentElement:side;
+  stage.dataset.material=material(item);
   const hero=$('.hero-art',side);
   const at=list.indexOf(item);
   if(list.length<2||at<0)return;
@@ -400,24 +448,45 @@ function showItem(side,item,list,mobile=false){
     if(mobile){render();window.scrollTo(0,0)}
     else openDetail(next.id);
     const current=$('.hero-art');
+    current.querySelector('img').getAnimations().forEach(a=>a.cancel());
     animate(current.querySelector('img'),[{opacity:0,translate:`${direction*42}px 0`,rotate:`${direction*6}deg`},{opacity:1,translate:'0 0',rotate:'0deg'}]);
     current.querySelector(direction===1?'[data-cmd=next]':'[data-cmd=prev]').focus({preventScroll:true});
   }
   $('[data-cmd=prev]',hero).onclick=()=>step(-1);
   $('[data-cmd=next]',hero).onclick=()=>step(1);
   let start;
+  const photo=$('img',hero);
+  // The object follows a horizontal drag. Vertical scroll belongs to the browser.
+  function release(){
+    const {translate,rotate,opacity}=photo.style;
+    photo.style.translate=photo.style.rotate=photo.style.opacity='';
+    if(translate)animate(photo,[{translate,rotate,opacity},{translate:'0 0',rotate:'0deg',opacity:1}],230);
+    start=null;
+  }
   hero.onpointerdown=e=>{
     if(e.isPrimary && e.pointerType!=='mouse' && !e.target.closest('button')) {
       start={id:e.pointerId,x:e.clientX,y:e.clientY};
       hero.setPointerCapture(e.pointerId);
     }
   };
-  hero.onpointercancel=()=>{start=null};
+  hero.onpointercancel=release;
+  hero.onpointermove=e=>{
+    if(start?.id!==e.pointerId||reduced.matches)return;
+    const x=e.clientX-start.x,y=e.clientY-start.y;
+    if(Math.abs(x)<6||Math.abs(x)<Math.abs(y)*1.4)return;
+    if(!photo.style.translate)photo.getAnimations().forEach(a=>a.cancel());
+    const offset=Math.tanh(x/150);
+    photo.style.translate=offset*24+'% 0';
+    photo.style.rotate=offset*8+'deg';
+    photo.style.opacity=1-Math.abs(offset)*.55;
+  };
   hero.onpointerup=e=>{
     if(start?.id!==e.pointerId)return;
     const x=e.clientX-start.x, y=e.clientY-start.y;
-    start=null;
-    if(Math.abs(x)>48 && Math.abs(x)>Math.abs(y)*1.4)step(x<0?1:-1);
+    if(Math.abs(x)>48 && Math.abs(x)>Math.abs(y)*1.4){
+      start=null;
+      step(x<0?1:-1);
+    }else release();
   };
 }
 function shelfPrice(it){
@@ -455,22 +524,44 @@ function drawShelf(){
     $('button',grid).onclick=empty?add:()=>{filter=clean();searching=false;render()};
     side.innerHTML='';return;
   }
-  grid.innerHTML=list.map((it,i)=>{
-    const label=it.single?'单次':stateText[it.status];
-    const status=it.status==='active'?'':`<small class="tag">${escape(label)}</small>`;
-    const summary=compact?`<small class="meta">${escape(label)} · ${days(it,date)} 天</small>`:'';
-    return `<div class="slot">
-      <button class="piece" data-i="${i}" aria-pressed="${it.id===focusId}">
-        <span class="art">${picture(it,i>=12)}${compact?'':status}</span>
-        <strong title="${escape(it.name)}">${escape(it.name)}</strong>${summary}
-        ${shelfPrice(it)}
-      </button>
-      ${compact?`<button class="round quick-fee" data-fee="${i}" title="添加费用" aria-label="给${escape(it.name)}添加费用">${icon('plus',19)}</button>`:''}
-    </div>`;
-  }).join('');
+  // Only the search field redraws this same grid. Reuse its decoded photos while
+  // typing. Theme, accounts, masking and edits recreate the grid and its cache.
+  const cards=grid.cards??=new Map();
+  const missing=list.filter(it=>!cards.has(it));
+  if(missing.length){
+    const template=document.createElement('template');
+    template.innerHTML=missing.map((it,i)=>{
+      const label=it.single?'单次':stateText[it.status];
+      const status=it.status==='active'?'':`<small class="tag">${escape(label)}</small>`;
+      const summary=compact?`<small class="meta">${escape(label)} · ${days(it,date)} 天</small>`:'';
+      return `<div class="slot" data-material="${material(it)}">
+        <button class="piece" aria-pressed="false">
+          <span class="art">${picture(it,i>=12)}${compact?'':status}</span>
+          ${it.pinned?`<span class="pinned">${icon('tack',15)}<span class="sr-only">已置顶</span></span>`:''}
+          <strong title="${escape(it.name)}">${escape(it.name)}</strong>${summary}
+          ${shelfPrice(it)}
+        </button>
+        ${compact?'':`<button class="slot-menu" data-more aria-label="${escape(it.name)}的快捷操作" aria-haspopup="dialog">${icon('more',16)}</button>`}
+        ${compact?`<button class="round quick-fee" data-fee title="添加费用" aria-label="给${escape(it.name)}添加费用">${icon('plus',19)}</button>`:''}
+      </div>`;
+    }).join('');
+    Array.from(template.content.children).forEach((slot,i)=>{
+      slot.itemKey=missing[i].id;
+      cards.set(missing[i],slot);
+    });
+  }
+  const results=list.map((it,i)=>{
+    const slot=cards.get(it), button=$('.piece',slot);
+    button.dataset.i=i;
+    button.setAttribute('aria-pressed',String(it.id===focusId));
+    slot.lastElementChild.dataset[compact?'fee':'more']=i;
+    return slot;
+  });
+  grid.replaceChildren(...results);
   grid.onclick=e=>{
     const btn=e.target.closest('button');
     if(!btn)return;
+    if(btn.hasAttribute('data-more'))return menu(list[+btn.dataset.more],true);
     if(btn.hasAttribute('data-fee'))return expense(list[+btn.dataset.fee]);
     if(btn.hasAttribute('data-i')){
       grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
@@ -493,8 +584,12 @@ function library(main){
     ${applied.length?`<div class="applied">${applied.map(k=>`<button data-cmd="clear" data-key="${k}" aria-label="移除${escape(filter[k])}">${escape(filter[k])} ${icon('close',14)}</button>`).join('')}</div>`:''}
     <div class="shelf${compact?' compact':''}"></div>
   </section><aside class="inspector"></aside></div>`;
-  $('[data-cmd=search]').setAttribute('aria-keyshortcuts','/');
-  $('.tools [data-cmd=search]').title='搜索物品（/）';
+  const search=$('[data-cmd=search]');
+  const shortcut=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K';
+  search.setAttribute('aria-keyshortcuts','/ Meta+k Control+k');
+  search.title=`搜索物品（/ 或 ${shortcut}）`;
+  search.innerHTML+=`<span>搜索</span><kbd>${shortcut}</kbd>`;
+  gestures($('.shelf'),index=>menu(filtered()[index],true));
   const startSearch=()=>{
     filter.q='';searching=!searching;render();
     $(searching?'.searchbox input':'[data-cmd=search]')?.focus({preventScroll:true});
@@ -505,37 +600,64 @@ function library(main){
       const current=$('.tabs [aria-pressed=true]');
       const offset=current.offsetLeft-btn.offsetLeft;
       filter.group=btn.dataset.group;filter.category='';
-      render();
+      rearrange(render);
       const tab=$('.tabs [aria-pressed=true]');
       tab.focus({preventScroll:true});
       tab.style.setProperty('--offset',offset+'px');
       tab.parentElement.classList.add('moving');
-      animate($('.shelf'),[{opacity:.3,translate:(offset>0?'-8px':'8px')+' 0'},{opacity:1,translate:'0 0'}]);
       return;
     }
     switch(btn.dataset.cmd){
       case 'view':
         compact=!compact;
         localStorage.setItem('huiben.view',compact?'list':'grid');
-        render();
+        rearrange(render);
         $('[data-cmd=view]').focus({preventScroll:true});
-        animate($('.shelf'),[{opacity:.2,translate:'0 10px'},{opacity:1,translate:'0 0'}]);
         break;
-      case 'clear':filter[btn.dataset.key]=clean()[btn.dataset.key];render();break;
+      case 'clear':filter[btn.dataset.key]=clean()[btn.dataset.key];rearrange(render);break;
       case 'cancel':case 'search':startSearch();break;
       case 'filter':filters();break;
     }
   };
   if(searching){
     const input=$('.searchbox input');
-    input.oninput=()=>{filter.q=input.value;drawShelf()};
-    input.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();startSearch()}};
+    const update=()=>{
+      if(input.value===filter.q)return;
+      filter.q=input.value;
+      drawShelf();
+    };
+    input.oninput=e=>{if(!e.isComposing)update()};
+    input.oncompositionend=update;
+    input.enterKeyHint='go';
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='Escape'){e.preventDefault();startSearch();return}
+      if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;
+      e.preventDefault();
+      const list=filtered();
+      if(!list.length)return;
+      if(e.key==='Enter'){
+        const item=list.find(it=>it.id===focusId)||list[0];
+        if(e.metaKey||e.ctrlKey)return expense(item);
+        input.blur();openDetail(item.id);
+        $('.piece[aria-pressed=true]')?.focus({preventScroll:true});
+        return;
+      }
+      const index=(list.findIndex(it=>it.id===focusId)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length;
+      focusId=list[index].id;
+      $('.piece[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+      const next=$('.piece[data-i="'+index+'"]');
+      next.setAttribute('aria-pressed','true');
+      if(!narrow.matches){showItem($('.inspector'),list[index],list);$('.inspector').scrollTop=0}
+      if(next.getBoundingClientRect().top<0||next.getBoundingClientRect().bottom>innerHeight-80)next.scrollIntoView({block:'center'});
+    };
   }
   drawShelf();
 }
 function render(){
   if(!demo&&!user){auth();return}
   const selected=items.find(it=>it.id===focusId);
+  if(history.state?.huibenDetail&&(!narrow.matches||!detailOpen||!selected))history.replaceState(null,'');
   if(narrow.matches && detailOpen && selected){
     root.innerHTML=`<main class="single-view"><header>${round('back','返回','arrow-left')}<h2>物品详情</h2>${round('more','更多操作','more',25)}</header><div class="inspector"></div></main>`;
     $('[data-cmd="back"]').onclick=back;$('[data-cmd="more"]').onclick=()=>menu(selected);
@@ -577,6 +699,13 @@ function rollover(){
   if(user||demo)render();
 }
 window.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.isComposing&&!e.altKey&&!$('dialog')&&(demo||user)){
+    e.preventDefault();
+    if(page!=='library'||detailOpen)go('library');
+    if(!searching)$('[data-cmd=search]').click();
+    $('.searchbox input')?.select();
+    return;
+  }
   if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||$('dialog')||
     e.target.closest('input,textarea,select,[contenteditable]'))return;
   if(e.key==='Escape'&&detailOpen&&narrow.matches)return back();

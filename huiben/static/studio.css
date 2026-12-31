@@ -1,0 +1,139 @@
+/* 账户入口 */
+.welcome{min-height:100svh;display:grid;grid-template-columns:55% 1fr;padding:clamp(14px,2vw,36px);max-width:1600px;margin:auto}
+.poster{
+  position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:start;
+  border-radius:36px;padding:clamp(32px,4vw,76px);
+}
+.poster .wordmark{font-size:25px}
+.blurb h1{font-size:clamp(34px,4.2vw,74px);line-height:1.19;letter-spacing:-.045em;font-weight:850}
+.access p,.switcher{color:var(--muted);font-size:15px}
+.access{display:grid;align-items:center;justify-items:center;padding:36px}
+.access>div{width:100%;max-width:362px}
+.access h2{font-size:32px;letter-spacing:-.04em;margin-bottom:10px}
+.access form{margin:36px 0 20px;gap:22px}
+.access :is(input[type],.btn){height:52px;border-radius:15px}
+.access .secret button{top:6px}
+.access .btn{margin-top:6px}
+.switcher{text-align:center}
+.switcher button,#sample{color:var(--accent);font-weight:600}
+#sample{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;margin:32px auto 0;padding-top:24px;border-top:1px solid var(--line);width:100%}
+body:has(.welcome){background:var(--surface)}
+/* 试算台。外圈读数和滑杆共用同一进度。 */
+.poster{--mist:#c0baff;--light:#ffd3ad;background:var(--pane);color:var(--ink)}
+.poster[data-model=camera]{--mist:#abd6ff;--light:#86e6dd}
+.poster[data-model=headphones]{--mist:#d1b3fc;--light:#f8acca}
+.poster::before,.poster::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.poster::before{
+  background:radial-gradient(ellipse at 83% 65%,color-mix(in srgb,var(--light) 52%,transparent),transparent 45%),
+    radial-gradient(ellipse at 63% 106%,var(--mist),transparent 75%),linear-gradient(135deg,transparent,var(--tint))
+}
+.poster::after{background:radial-gradient(circle at 1px 1px,#7666c630 1px,transparent 1.2px) 0 0 / 21px 21px;mask-image:linear-gradient(15deg,#000,transparent 74%)}
+.blurb h1 span{color:var(--accent)}
+.scene{display:flex;align-items:center;width:100%;max-width:690px;position:relative;margin:auto 0 3%}
+.scene .object{position:absolute;aspect-ratio:1;width:64%;top:50%;right:-8%;translate:0 -50%;display:grid;place-items:center}
+.object .product-img{width:87%;height:87%}
+.dial{position:absolute;inset:0;width:100%;height:100%;color:#ffffffd9;z-index:-1;border-radius:50%;background:radial-gradient(circle,transparent 48%,#fff3 63%,transparent 65%)}
+.dial g{color:#715af0}
+.instruments{width:52%;max-width:326px;position:relative;display:grid;gap:15px}
+.specimens{display:flex;gap:9px}
+.specimens button{width:clamp(44px,4.6vw,66px);aspect-ratio:1;border:1px solid #fffc;background:#ffffff7d;border-radius:27%;transition:background .26s,box-shadow .26s,transform .3s var(--spring)}
+.specimens button[aria-pressed=true]{box-shadow:0 0 0 2px #7655fb,0 7px 16px #483ea422;background:white}
+.specimens button img{transition:transform .32s var(--spring)}
+.specimens button:is(:hover,:focus-visible) img{transform:translateY(-3px) rotate(-5deg)}
+.trial{position:relative;width:100%;padding:clamp(16px,2vw,30px);background:#ffffffdf;
+  backdrop-filter:blur(14px);border:1px solid white;box-shadow:0 18px 45px -14px #30267a31;border-radius:24px;
+  font-variant-numeric:tabular-nums;color:#171728;line-height:1.3}
+.trial-head{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:14px;font-weight:570}
+.trial-head span+span{white-space:nowrap;background:#efeaff;color:#5636dc;border-radius:8px;padding:4px 8px;font-size:12px}
+.trial output{display:inline-block;margin:14px 0 20px;letter-spacing:-.04em;font-size:clamp(23px,2.9vw,41px);font-weight:780;color:#5136e7}
+.trial small,.trial label{font-size:14px;color:#606177}
+.trial label{display:block}
+.trial label b{color:#292443}
+.trial input{display:block;touch-action:pan-y;border-radius:12px;cursor:ew-resize;width:100%;height:30px;appearance:none;background:linear-gradient(90deg,#6344f5 var(--progress),#dedff3 0) center / 100% 5px no-repeat}
+.trial input::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border-radius:50%;background:#6847ff;border:3px solid white;box-shadow:0 1px 6px #2518754d}
+.trial input::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:#6847ff;border:3px solid white}
+#sample{transition:color .2s}
+#sample svg:last-child{transition:translate .25s var(--spring)}
+#sample:hover svg:last-child{translate:4px 0}
+:root[data-theme=dark] .poster::before{opacity:.32}
+:root[data-theme=dark] .dial{color:#ffffff61}
+:root[data-theme=dark] .dial g{color:#cdc3ff}
+:root[data-theme=dark] .specimens button:not([aria-pressed=true]){background:#fff2;border-color:#fff4}
+:root[data-theme=dark] .trial{background:#202037df;border-color:#ffffff30;color:var(--ink)}
+:root[data-theme=dark] .trial :is(output,b,label,small){color:var(--ink)}
+@media(min-width:820px){
+  .poster{justify-content:space-between}
+  .poster .blurb{z-index:1;margin:clamp(28px,8vh,98px) 0 clamp(54px,7vw,124px)}
+  .scene{margin-block:auto clamp(36px,5vw,78px)}
+  .trial output{white-space:nowrap}
+}
+@media(min-width:820px) and (max-height:780px){
+  .poster .blurb{margin-block:30px 48px}
+  .blurb h1{font-size:clamp(34px,min(4.3vw,6.5vh),54px)}
+  .scene{margin-bottom:auto}
+  .scene .object{width:min(64%,51vh);right:-8%}
+  .instruments{gap:11px}
+  .trial{padding:16px clamp(14px,1.5vw,21px)}
+  .trial output{margin:10px 0;font-size:clamp(22px,2.8vw,35px)}
+}
+@media(min-width:820px) and (max-height:820px){
+  .scene .object{max-width:max(220px,calc(100svh - 308px))}
+}
+@media(min-width:820px) and (min-height:821px){
+  .scene .object{max-width:min(47vh,410px)}
+}
+@media(min-width:820px) and (max-width:1080px){
+  .instruments{width:50%}
+  .trial output{font-size:clamp(21px,2.6vw,26px)}
+  .trial small{font-size:12px}
+  .trial-head span+span{display:none}
+}
+@media(min-width:820px) and (max-width:1024px){
+  .trial{padding:15px}
+}
+@media(max-width:819px){
+  .welcome{display:block;padding:0}
+  .poster{border-radius:0 0 30px 30px;min-height:0;padding:16px 6% 15px}
+  .poster .wordmark{font-size:clamp(19px,5.2vw,20px)}
+  .access{padding:clamp(18px,3vh,28px) 7%}
+  .access h2{font-size:25px}
+  .access p,.switcher{font-size:14px}
+  .access form{gap:16px;margin:23px 0 16px}
+  .blurb h1{font-size:clamp(24px,6.6vw,33px);line-height:1.25}
+  .trial{display:grid;grid-template-columns:1fr auto auto;align-items:center;padding:11px 16px 4px;border-radius:18px}
+  .trial-head{font-size:13px}
+  .trial-head span+span{display:none}
+  .trial label{grid-column:1;grid-row:2;font-size:12px;margin-top:3px}
+  .trial output{font-size:clamp(18px,5.4vw,27px);grid-area:1/2/3/3;margin:0}
+  .trial small{grid-area:1/3/3/4;font-size:12px;margin-left:3px}
+  .trial input{grid-column:1/-1;height:29px}
+  .access .stack{margin-top:18px}
+  .access :is(input[type],.btn){height:48px}
+  .access .secret button{top:4px}
+  #sample{padding-top:18px;margin:18px auto 0}
+  .scene{margin:13px 0 0;display:block}
+  .scene .object{width:45%;max-width:205px;top:49px;translate:0 -100%;right:-2%}
+  .instruments{position:static;width:100%;max-width:none;gap:12px}
+  .specimens button{width:41px}
+  .poster .blurb{margin-top:14px}
+}
+@media(max-width:819px) and (max-height:730px){
+  .access .stack{gap:11px;margin-block:12px}
+  .access p{display:none}
+  .poster .blurb{margin-top:10px}
+  .scene{margin-top:10px}
+  #sample{margin-top:8px;padding-top:10px}
+}
+@media(max-width:360px){
+  .trial{padding-inline:11px}
+  .trial-head{font-size:12px}
+}
+@media(max-width:369px){
+  .blurb h1{font-size:21px}
+  .scene .object{width:43%}
+}
+@property --mist{syntax:"<color>";initial-value:#c0baff;inherits:true}
+@property --light{syntax:"<color>";initial-value:#ffd3ad;inherits:true}
+@media(prefers-reduced-motion:no-preference){
+  .poster{transition:--mist .46s ease,--light .46s ease}
+}
