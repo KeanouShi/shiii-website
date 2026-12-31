@@ -10,6 +10,7 @@ let dark=localStorage.getItem('huiben.theme')==='dark', hidden=false;
 let page='library', focusId='', detailOpen=false, searching=false, fromSummary=false;
 const clean=()=>({group:'全部',status:'全部状态',category:'',sort:'默认顺序',q:''});
 let filter=clean();
+const release='1.3.0';
 let compact=localStorage.getItem('huiben.view')==='list';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function animate(el, frames, duration=320){
@@ -25,7 +26,7 @@ const round=(act,label,symbol=act,size=22)=>`<button class="round" data-cmd="${a
 const row=(cmd,symbol,title,aside='',danger=false)=>`<button class="setting${danger?' red':''}" data-cmd="${cmd}">${icon(symbol)}<span>${title}</span><small>${escape(aside)}</small>${icon('chevron',17)}</button>`;
 function theme(){
   document.documentElement.dataset.theme=dark?'dark':'light';
-  $('meta[name=theme-color]').content=dark?'#14151d':'#ffffff';
+  $('meta[name=theme-color]').content=dark?'#14151d':'#f7f8fc';
 }
 function changeTheme(){
   dark=!dark;
@@ -34,6 +35,7 @@ function changeTheme(){
 }
 function toggleHidden(){
   hidden=!hidden;
+  if(hidden && moneySorts.has(filter.sort))filter.sort='默认顺序';
   if(!demo) localStorage.setItem('huiben.mask',String(hidden));
   render();
 }
@@ -50,7 +52,7 @@ async function api(path,body,method=body?'POST':'GET'){
     if(res.status===401 && user){
       leave(); toast(json.error);
     }
-    throw new Error(json.error||'请求未完成，请稍后重试。');
+    throw Object.assign(new Error(json.error||'请求未完成，请稍后重试。'),{status:res.status});
   }
   return json;
 }
@@ -64,15 +66,36 @@ function context(){
   return {items,cats,today:date,icon,escape,picture,icons,defaultIcon,modal,save,uuid:()=>crypto.randomUUID(),
     toast,money,hidden,cost,days,openDetail,add,toggleHidden,round,row,edit,expense,end,city,menu};
 }
-async function storeItems(next){
-  if(!user||demo) throw new Error('请先登录');
-  const updated=await api('vault',{version,data:{items:next}},'PUT');
+// Retry one edit on a newer vault only if that exact record has not changed.
+// Never retry a deletion, an addition, a changed target or an ambiguous network failure.
+async function storeItems(next,edit=null){
+  if(!user||demo)throw new Error('请先登录');
+  const account=user, revision=version;
+  const put=(v,data)=>api('vault',{version:v,data},'PUT');
+  let updated;
+  try{
+    updated=await put(revision,{items:next});
+  }catch(error){
+    if(error.status!==409||!edit||user!==account||version!==revision)throw error;
+    const latest=await api('vault');
+    if(user!==account||version!==revision||latest.version<=revision)throw error;
+    const remote=latest.data?.items;
+    if(!Array.isArray(remote))throw error;
+    const match=remote.filter(it=>it.id===edit.id);
+    const original=items.find(it=>it.id===edit.id);
+    if(!original||match.length!==1||JSON.stringify(current(match[0],date))!==JSON.stringify(original)){
+      throw new Error('这件物品刚在其他页面被修改或删除。本次输入还在，请先核对最新记录。');
+    }
+    next=remote.map(it=>it.id===edit.id?edit:it);
+    updated=await put(latest.version,{...latest.data,items:next});
+  }
+  if(user!==account||version>updated.version)throw new Error('页面已更新，请核对最新记录。');
   version=updated.version;
   items=next.map(it=>current(it,date));
 }
 async function save(it){
   const isNew=!items.some(i=>i.id===it.id);
-  await storeItems(isNew?[it,...items]:items.map(i=>i.id===it.id?it:i));
+  await storeItems(isNew?[it,...items]:items.map(i=>i.id===it.id?it:i),isNew?null:it);
   if(isNew || !filtered().some(i=>i.id===it.id)) filter=clean();
   if(isNew){searching=false;fromSummary=false;detailOpen=false;window.scrollTo(0,0)}
   page='library';focusId=it.id;
@@ -159,18 +182,21 @@ function auth(register=false){
   const action=register?'注册':'登录';
   root.innerHTML=`<main class="welcome"><section class="poster">
     ${wordmark}
-    <div class="blurb"><h1>买都买了，<br>一天花了<span>多少钱？</span></h1><p>把价格、持有天数和每笔费用，算成每天的成本。</p></div>
-    <div class="scene" aria-hidden="true">
+    <div class="blurb"><h1>买都买了，<br>一天花了<span>多少钱？</span></h1></div>
+    <div class="scene">
       <div class="orbit"></div>
-      <div class="object laptop">${picture({icon:'laptop'})}</div>
       <div class="object watch">${picture({icon:'watch'})}</div>
-      <div class="object buds">${picture({icon:'buds'})}</div>
-      <span class="ticket">¥4.50<small> / 天</small></span>
+      <div class="trial">
+        <div class="trial-head"><span>智能手表 · ¥3,600</span><span>试算</span></div>
+        <output for="duration">¥4.50</output><small> / 天</small>
+        <label for="duration">持有 <b>800</b> 天</label>
+        <input id="duration" aria-label="试算持有天数" type="range" min="1" max="1095" value="800">
+      </div>
     </div>
   </section>
   <section class="access"><div>
     <h2>${register?'创建账号':'欢迎回来'}</h2>
-    <p>${register?'注册后，开始记录你的第一件物品。':'登录回本了么，查看你的物品库。'}</p>
+    <p>${register?'注册后，开始记录你的第一件物品。':'登录后查看物品和每一天的花费。'}</p>
     <form class="stack">
       <label class="field">用户名<input name="username" required minlength="2" maxlength="32" autocomplete="username" placeholder="${register?'2–32 位，支持中文':'输入用户名'}" autocapitalize="off" spellcheck="false"></label>
       ${passwordInput('密码','password',register)}
@@ -180,6 +206,16 @@ function auth(register=false){
     <div class="switcher">${register?'已有账号？':'还没有账号？'} <button id="switch">${register?'去登录':'立即注册'}</button></div>
     <button id="sample">${icon('grid',17)} 看看示例物品库 ${icon('chevron',15)}</button>
   </div></section></main>`;
+  const slider=$('#duration');
+  slider.oninput=()=>{
+    const count=Number(slider.value);
+    const daily=yuan(360000/count);
+    $('.trial b').textContent=count;
+    $('.trial output').textContent=daily;
+    slider.style.setProperty('--progress',((count-1)/1094*100)+'%');
+    slider.setAttribute('aria-valuetext',`${count} 天，每天 ${daily}`);
+  };
+  slider.oninput();
   $('#switch').onclick=()=>auth(!register);
   $('#sample').onclick=showDemo;
   bindForm(root,async fields=>{
@@ -191,13 +227,17 @@ function auth(register=false){
 function profileAction(cmd){
   if(cmd==='updates'){
     const {close,root:body}=modal('版本更新',`<div class="updates">
-      <p>回本了么 · V1.2.0</p>
-      <h3>图标增加到 59 个</h3>
-      <p>新增物品时，试试输入“平板”或“沙发”。点名称旁的图片，还能搜索图标或换成自己的照片。</p>
-      <h3>少点几次就能记一笔</h3>
-      <p>点物品库右上角的列表图标，再点物品旁的 ＋ 直接添加费用。“沿用上次”只填类型和金额，核对日期后再保存。</p>
-      <h3>左右滑动，接着看下一件</h3>
-      <p>在详情大图上左右滑动，或点两边的箭头，按当前筛选顺序切换。开启系统的减少动态效果设置可关闭过渡动画。</p>
+      <p>回本了么 · V${release}</p>
+      <h3>新标志和日均试算</h3>
+      <p>紫色钱币是新的应用标志。登录页拖动持有天数，就能看到示例手表每天花多少钱。</p>
+      <h3>找物品，少绕路</h3>
+      <p>在物品库按 / 直接搜索。筛选时能预览结果件数，已选条件可以单独移除。按日均排序时，单次消费会排在最后。</p>
+      <h3>看清每天的变化</h3>
+      <p>详情页可以切换时间范围，拖动曲线逐日查看。总览可按分类看排行，新增物品时能预览成本。</p>
+      <h3>保护编辑中的内容</h3>
+      <p>误点弹窗外部时保留输入。其他页面改了同一件物品时会提示核对，避免覆盖。</p>
+      <details><summary>V1.2.0 · 图标与快速记账</summary>
+      <p>支持 59 个图标、名称匹配、列表快速记账、沿用上次费用，以及左右滑动切换物品。</p></details>
       <button class="btn primary">知道了</button></div>`);
     $('button',body).onclick=close;
     return;
@@ -226,35 +266,50 @@ function profileAction(cmd){
     render();toast('修改已保存');
   });
 }
+function preference(cmd,symbol,title,enabled){
+  return `<button class="setting" data-cmd="${cmd}" role="switch" aria-checked="${enabled}">
+    ${icon(symbol)}<span>${title}</span><i class="toggle" aria-hidden="true"></i></button>`;
+}
 function profile(main){
   main.innerHTML=`<section class="profile"><h1>我的</h1>
     <div class="identity"><span>${demo?icon('user',26):escape(Array.from(user.name)[0])}</span><div><h2>${demo?'示例物品库':escape(user.name)}</h2>
     <p>${demo?'注册后即可记录自己的物品':'@'+escape(user.username)} · ${items.length} 件物品</p></div></div>
     ${demo?'<button class="btn primary" data-cmd="register">注册账号</button>'+row('login','user','登录已有账号'):row('profile','edit','修改昵称')+row('password','lock','修改密码')}
-    ${row('theme',dark?'sun':'moon','深色模式',dark?'已开启':'已关闭')}
-    ${row('mask',hidden?'eye-off':'eye','隐藏金额',hidden?'已开启':'已关闭')}
-    ${row('updates','box','版本更新','V1.2.0')}
+    ${preference('theme',dark?'sun':'moon','深色模式',dark)}
+    ${preference('mask',hidden?'eye-off':'eye','隐藏金额',hidden)}
+    ${row('updates','box','版本更新','V'+release)}
     ${demo?'':row('export','download','导出物品与费用','JSON')+row('logout','logout','退出登录')+row('delete','trash','注销账号','',true)}
     </section>`;
   main.onclick=e=>{
     const cmd=e.target.closest('[data-cmd]')?.dataset.cmd;
-    if(cmd)profileAction(cmd);
+    if(cmd){
+      profileAction(cmd);
+      if(cmd==='theme'||cmd==='mask')$('.profile [data-cmd='+cmd+']')?.focus({preventScroll:true});
+    }
   };
 }
 
+// A one-off purchase has no daily rate. Keep these entries in their original order at the end.
+const byDaily=sign=>(a,b)=>{
+  if(a.single||b.single)return Number(!!a.single)-Number(!!b.single);
+  return sign*(cost(a,date)-cost(b,date));
+};
+const moneySorts=new Set(['日均从高到低','日均从低到高','实付从高到低']);
 const sorters={
   默认顺序:null,最近购入:(a,b)=>b.date.localeCompare(a.date),
-  '日均从高到低':(a,b)=>cost(b,date)-cost(a,date),'日均从低到高':(a,b)=>cost(a,date)-cost(b,date),
+  '日均从高到低':byDaily(-1),'日均从低到高':byDaily(1),
   '实付从高到低':(a,b)=>b.price-a.price,'持有最久':(a,b)=>days(b,date)-days(a,date)
 };
-function filtered(){
-  const {group:g,status,category,sort,q}=filter;
-  const words=q.trim().toLowerCase().split(/\s+/);
+const normalizeSearch=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
+function filtered(settings=filter){
+  const {group:g,status,category,sort,q}=settings;
+  const words=q.trim().split(/\s+/).filter(Boolean).map(normalizeSearch);
   const list=items.filter(it=>{
     if(g!=='全部' && g!==group(it))return false;
     if(category && category!==it.category)return false;
     if(status==='持有中'?!held(it):status==='已结束'?held(it):status!=='全部状态' && status!==stateText[it.status]) return false;
-    const text=[it.name,it.brand,it.model,it.category,it.sub,...(it.cities||[])].join(' ').toLowerCase();
+    if(!words.length)return true;
+    const text=normalizeSearch([it.name,it.brand,it.model,it.category,it.sub,...(it.cities||[])].join('|'));
     return words.every(w=>text.includes(w));
   });
   return sorters[sort]?list.sort(sorters[sort]):list;
@@ -264,13 +319,24 @@ function filters(){
   const {root:box,close}=modal('筛选与排序',`<form class="stack">
     <label class="field">分类<select name="category">${options(['',...new Set(items.map(it=>it.category))],'category')}</select></label>
     <label class="field">物品状态<select name="status">${options(['全部状态','持有中','已结束',...Object.values(stateText)],'status')}</select></label>
-    <label class="field">排序方式<select name="sort">${options(Object.keys(sorters),'sort')}</select></label>
+    <label class="field">排序方式<select name="sort">${options(Object.keys(sorters).filter(k=>!hidden||!moneySorts.has(k)),'sort')}</select></label>
     <div class="confirm-buttons"><button class="btn" type="button">重置</button><button class="btn primary" type="submit">完成</button></div></form>`);
+  const form=$('form',box);
+  const preview=()=>{
+    const next={...filter,...Object.fromEntries(new FormData(form))};
+    if(next.category)next.group='全部';
+    return next;
+  };
+  const count=()=>{
+    const n=filtered(preview()).length;
+    $('button[type=submit]',form).textContent=`查看 ${n} 件`;
+  };
+  form.onchange=count;
+  count();
   $('button',box).onclick=()=>{filter=clean();searching=false;close();render()};
-  $('form',box).onsubmit=e=>{
+  form.onsubmit=e=>{
     e.preventDefault();
-    Object.assign(filter,Object.fromEntries(new FormData(e.target)));
-    if(filter.category)filter.group='全部';
+    filter=preview();
     close();render();
   };
 }
@@ -283,6 +349,10 @@ function back(){
   if(narrow.matches){
     window.scrollTo(0,listTop);
     const selected=$('.piece[aria-pressed=true]');
+    if(selected) {
+      const pos=selected.getBoundingClientRect();
+      if(pos.bottom>innerHeight-78||pos.top<0)selected.scrollIntoView({block:'center'});
+    }
     selected?.focus({preventScroll:true});
     animate(selected,[{scale:'.95'},{scale:'1.03'},{scale:'1'}]);
   }
@@ -350,6 +420,25 @@ function showItem(side,item,list,mobile=false){
     if(Math.abs(x)>48 && Math.abs(x)>Math.abs(y)*1.4)step(x<0?1:-1);
   };
 }
+function shelfPrice(it){
+  if(hidden)return '<span class="daily">••••</span>';
+  const daily=cost(it,date), value=Math.abs(daily);
+  const full=money(value);
+  const unit=it.single?'':'/天';
+  const profit=daily<0?'净收益 ':'';
+  // Keep the exact amount in the detail panel, tooltip and accessible name.
+  let amount=full.slice(1), prefix='';
+  if(value>=1e7){
+    const [scale,suffix]=value>=1e10?[1e10,'亿']:[1e6,'万'];
+    const rounded=Number((value/scale).toFixed(2));
+    amount=rounded+suffix;
+    if(Math.round(rounded*scale)!==Math.round(value))prefix='≈';
+  }
+  const tooltip=profit+full+unit;
+  return `<span class="daily${profit?' gain':''}${amount.length>7?' large':''}" title="${tooltip}">
+    <span aria-hidden="true">${profit?'<small>净收益 </small>':''}${prefix}<i>¥</i>${amount}<small>${unit}</small></span><span class="sr-only">${tooltip}</span>
+  </span>`;
+}
 function drawShelf(){
   const list=filtered();
   const picked=list.find(it=>it.id===focusId)||list[0];
@@ -374,7 +463,7 @@ function drawShelf(){
       <button class="piece" data-i="${i}" aria-pressed="${it.id===focusId}">
         <span class="art">${picture(it,i>=12)}${compact?'':status}</span>
         <strong title="${escape(it.name)}">${escape(it.name)}</strong>${summary}
-        <span class="daily">${money(cost(it,date))}${!hidden&&!it.single?'<small>/天</small>':''}</span>
+        ${shelfPrice(it)}
       </button>
       ${compact?`<button class="round quick-fee" data-fee="${i}" title="添加费用" aria-label="给${escape(it.name)}添加费用">${icon('plus',19)}</button>`:''}
     </div>`;
@@ -395,17 +484,20 @@ function drawShelf(){
   }
 }
 function library(main){
-  const applied=[filter.category,filter.status==='全部状态'?'':filter.status,filter.sort==='默认顺序'?'':filter.sort].filter(Boolean);
+  const applied=['category','status','sort'].filter(key=>filter[key]!==clean()[key]);
   main.innerHTML=`<div class="workspace"><section class="catalog">
-    <div class="catalog-head"><h1>物品库 <small id="count"></small></h1>
+    <div class="catalog-head"><h1>物品库 <small id="count" role="status"></small></h1>
     <div class="tools">${round('view',compact?'切换到陈列柜':'切换到列表',compact?'grid':'list') }${round('search','搜索物品') }${round('filter','筛选与排序','filter',24)}</div></div>
     ${searching?`<label class="searchbox">${icon('search')}<input type="search" placeholder="搜索名称、分类、品牌或城市" aria-label="搜索" value="${escape(filter.q)}">${round('cancel','取消搜索','close',18)}</label>`:''}
     <div class="tabs">${Object.keys(groups).map(k=>`<button data-group="${k}" aria-pressed="${filter.group===k}">${k}</button>`).join('')}</div>
-    ${applied.length?`<button class="applied" data-cmd="clear">${escape(applied.join(' · '))} ${icon('close',14)}</button>`:''}
+    ${applied.length?`<div class="applied">${applied.map(k=>`<button data-cmd="clear" data-key="${k}" aria-label="移除${escape(filter[k])}">${escape(filter[k])} ${icon('close',14)}</button>`).join('')}</div>`:''}
     <div class="shelf${compact?' compact':''}"></div>
   </section><aside class="inspector"></aside></div>`;
+  $('[data-cmd=search]').setAttribute('aria-keyshortcuts','/');
+  $('.tools [data-cmd=search]').title='搜索物品（/）';
   const startSearch=()=>{
-    filter.q='';searching=!searching;render();$('.searchbox input')?.focus();
+    filter.q='';searching=!searching;render();
+    $(searching?'.searchbox input':'[data-cmd=search]')?.focus({preventScroll:true});
   };
   $('.catalog').onclick=e=>{
     const btn=e.target.closest('button'); if(!btn)return;
@@ -429,7 +521,7 @@ function library(main){
         $('[data-cmd=view]').focus({preventScroll:true});
         animate($('.shelf'),[{opacity:.2,translate:'0 10px'},{opacity:1,translate:'0 0'}]);
         break;
-      case 'clear':filter={...clean(),q:filter.q,group:filter.group};render();break;
+      case 'clear':filter[btn.dataset.key]=clean()[btn.dataset.key];render();break;
       case 'cancel':case 'search':startSearch();break;
       case 'filter':filters();break;
     }
@@ -437,7 +529,7 @@ function library(main){
   if(searching){
     const input=$('.searchbox input');
     input.oninput=()=>{filter.q=input.value;drawShelf()};
-    input.onkeydown=e=>{if(e.key==='Escape')startSearch()};
+    input.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();startSearch()}};
   }
   drawShelf();
 }
@@ -484,7 +576,22 @@ function rollover(){
   items=items.map(it=>current(it,date));
   if(user||demo)render();
 }
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&detailOpen&&narrow.matches&&!$('dialog'))back()});
+window.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||$('dialog')||
+    e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.key==='Escape'&&detailOpen&&narrow.matches)return back();
+  if(page!=='library'||(!demo&&!user))return;
+  if(e.key==='/'&&$('.catalog')){
+    e.preventDefault();
+    if(!searching)$('[data-cmd=search]').click();
+    $('.searchbox input')?.select();
+  }
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    const cmd=e.key==='ArrowLeft'?'prev':'next';
+    const button=$('.hero-art [data-cmd='+cmd+']');
+    if(button){e.preventDefault();button.click()}
+  }
+});
 narrow.addEventListener('change',()=>{if(user||demo)render()});
 setInterval(rollover,60000);
 document.addEventListener('visibilitychange',async()=>{

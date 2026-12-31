@@ -77,18 +77,21 @@ function mini(ctx, item) {
 function editor(ctx, title, markup, action, success) {
   const { root, close } = ctx.modal(title, `<form class="hf-form" novalidate>
     ${markup}
-    <div class="hf-alert" role="alert" hidden></div>
+    <div class="hf-alert" data-error role="alert" hidden></div>
     <button class="btn primary hf-submit" type="submit">${action}</button>
   </form>`);
   const form = root.querySelector('.hf-form');
   const get = selector => form.querySelector(selector);
   const field = name => form.elements.namedItem(name);
-  const error = get('.hf-alert');
+  const error = get('[data-error]');
+  error.id = 'hf-error-' + ctx.uuid();
   const submit = get('.hf-submit');
   let busy = false;
   function clearError() {
     error.hidden = true;
-    get('[aria-invalid="true"]')?.removeAttribute('aria-invalid');
+    const invalid = get('[aria-invalid="true"]');
+    invalid?.removeAttribute('aria-invalid');
+    invalid?.removeAttribute('aria-errormessage');
   }
   function warn(reason) {
     clearError();
@@ -100,6 +103,7 @@ function editor(ctx, title, markup, action, success) {
       // Keep the message next to the invalid field, even on a small screen.
       reason.input.closest('.hf-form > *')?.after(error);
       reason.input.setAttribute('aria-invalid', 'true');
+      reason.input.setAttribute('aria-errormessage', error.id);
       reason.input.focus();
     } else submit.before(error);
     error.scrollIntoView({ block: 'nearest' });
@@ -208,7 +212,9 @@ function artChooser(ctx, ui, item, auto, currentCat) {
   const file = field('photo');
   let image = item?.image || '';
   let icon = item?.icon || auto();
-  let manual = icon !== auto();
+  let shownIcon, shownImage;
+  // An existing icon can be a deliberate choice even if it matches the old type.
+  let manual = !!item?.icon;
   const grid = get('.hf-art-grid');
   const search = field('iconSearch');
   function filterIcons() {
@@ -220,6 +226,8 @@ function artChooser(ctx, ui, item, auto, currentCat) {
     get('[data-results]').textContent = q ? (list.length ? '找到 ' + list.length + ' 个图标' : '没有匹配的图标')
       : list.length + ' 个图标 · 同类优先';
     get('[data-reset-search]').hidden = !search.value;
+    get('[data-no-icons]').hidden = list.length > 0;
+    grid.hidden = !list.length;
     grid.innerHTML = list.map(({key,name}) =>
       `<button type="button" data-art="${ctx.escape(key)}" aria-label="${ctx.escape(name)}" aria-pressed="${!image && icon===key}">
         ${ctx.picture({ icon:key }, true)}<span>${ctx.escape(name)}</span>
@@ -230,12 +238,17 @@ function artChooser(ctx, ui, item, auto, currentCat) {
   search.onkeydown = e => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
+      if (grid.childElementCount === 1) return grid.firstElementChild.click();
       grid.querySelector('button')?.focus();
     }
   };
   function preview() {
     if (!manual) icon = auto();
-    get('.hf-preview').innerHTML = ctx.picture({ icon, image });
+    if (shownIcon !== icon || shownImage !== image) {
+      get('.hf-preview').innerHTML = ctx.picture({ icon, image });
+      shownIcon = icon;
+      shownImage = image;
+    }
     if (!panel.hidden) filterIcons();
   }
   function toggle(open) {
@@ -246,14 +259,23 @@ function artChooser(ctx, ui, item, auto, currentCat) {
       filterIcons();
     }
     trigger.setAttribute('aria-expanded', String(open));
+    get('.hf-photo-mark span').textContent = open ? '收起' : '换图';
     if (!open) trigger.focus({ preventScroll: true });
   }
   trigger.onclick = () => toggle(panel.hidden);
+  // Escape dismisses the nested picker before the editor handles the next Escape.
+  ui.form.closest('dialog').addEventListener('cancel', event => {
+    if (!panel.hidden) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      toggle(false);
+    }
+  }, { capture:true });
   panel.addEventListener('click', e => {
     const button = e.target.closest('button');
     if (!button || submit.disabled) return;
     if (button.hasAttribute('data-upload')) return file.click();
-    if (button.hasAttribute('data-reset-search')) {
+    if (button.matches('[data-reset-search],[data-show-all]')) {
       search.value = '';
       filterIcons();
       return search.focus();
@@ -298,10 +320,10 @@ export function openItemForm(ctx, item = null) {
   const ui = editor(ctx, isNew ? '添加物品' : '编辑物品', `
     <div class="hf-identity">
       <button class="hf-picture" type="button" aria-label="更换图标或照片" aria-expanded="false">
-        <span class="hf-preview"></span><span class="hf-photo-mark">${ctx.icon('camera',14)}</span>
+        <span class="hf-preview"></span><span class="hf-photo-mark">${ctx.icon('camera',13)}<span>换图</span></span>
       </button>
       <label class="field"><span>物品名称</span>
-        <input name="itemName" type="text" maxlength="32" required placeholder="例如，我的手机"
+        <input name="itemName" type="text" maxlength="32" required placeholder="例如，iPad Pro"
           value="${ctx.escape(item?.name || '')}" autocomplete="off">
       </label>
     </div>
@@ -316,6 +338,10 @@ export function openItemForm(ctx, item = null) {
         <button type="button" data-reset-search hidden aria-label="清空搜索">${ctx.icon('close',17)}</button>
       </div>
       <p class="hf-muted" role="status" data-results></p>
+      <div class="hf-no-icons" data-no-icons hidden>
+        <span>试试「耳机」或「家电」</span>
+        <button type="button" data-show-all>查看全部</button>
+      </div>
       <div class="hf-art-grid"></div>
     </div>
     <div class="hf-pair">
@@ -347,6 +373,7 @@ export function openItemForm(ctx, item = null) {
     <div class="hf-expiry" hidden>
       ${dateInput('expiry', '到期日期（可选）', item?.expiry || '')}
     </div>
+    ${ctx.hidden ? '' : '<output class="hf-estimate" aria-live="polite" aria-atomic="true"><span></span><strong></strong></output>'}
     <details class="hf-details" ${item?.brand || item?.model ? 'open' : ''}>
       <summary>品牌与型号<span>选填 ${ctx.icon('down',16)}</span></summary>
       <div class="hf-pair">
@@ -415,11 +442,8 @@ export function openItemForm(ctx, item = null) {
     };
   }
 
-  ui.onSave(() => {
-    const name = requiredText(field('itemName'), '请填写物品名称');
-    const cat = category.value || requiredText(field('otherCat'), '请填写分类名称');
-    const subtype = sub.value || requiredText(field('otherSub'), '请填写物品类型');
-    if (!category.value && (Object.hasOwn(Object.prototype, cat) || cat === 'prototype')) invalid(field('otherCat'), '请换一个分类名称');
+  // Calculation and save must agree about dates, periods and existing expenses.
+  function readCosts() {
     const date = dateValue(field('date'), '', ctx.today);
     const method = field('method').value;
     const price = cents(field('price'), method !== METHODS[0]);
@@ -447,6 +471,40 @@ export function openItemForm(ctx, item = null) {
     if (endDate && expenses.some(e => e.date > endDate))
       invalid(expiry ? field('expiry') : field('date'), '已有费用日期晚于结束日期，请先修改费用记录');
 
+    return { date, method, price, expenses, status, endDate, expiry, single };
+  }
+
+  const estimate = get('.hf-estimate');
+  function updateEstimate() {
+    let label = '日均成本', value = '—';
+    try {
+      const draft = { ...item, category:currentCat(), ...readCosts() };
+      const daily = cost(draft, ctx.today);
+      const fixed = draft.category === '会员订阅' && draft.expiry && (held(draft) || draft.status === 'expired');
+      const count = days(draft, fixed ? draft.expiry : ctx.today);
+      label = draft.single ? '单次消费 · 不计日均' : (fixed ? '有效期 ' : '持有 ') + count + ' 天';
+      value = draft.single ? ctx.money(net(draft, ctx.today))
+        : (daily < 0 ? '净收益 ' : '') + ctx.money(Math.abs(daily)) + ' / 天';
+    } catch (error) {
+      // An incomplete amount or date must not leave the previous price on screen.
+      if (!error.input) throw error;
+    }
+    if (estimate.firstChild.textContent !== label) estimate.firstChild.textContent = label;
+    if (estimate.lastChild.textContent !== value) estimate.lastChild.textContent = value;
+  }
+  if (estimate) {
+    ui.form.addEventListener('input', updateEstimate);
+    ui.form.addEventListener('change', updateEstimate);
+    field('itemName').addEventListener('compositionend', updateEstimate);
+    updateEstimate();
+  }
+
+  ui.onSave(() => {
+    const name = requiredText(field('itemName'), '请填写物品名称');
+    const cat = category.value || requiredText(field('otherCat'), '请填写分类名称');
+    const subtype = sub.value || requiredText(field('otherSub'), '请填写物品类型');
+    if (!category.value && (Object.hasOwn(Object.prototype, cat) || cat === 'prototype')) invalid(field('otherCat'), '请换一个分类名称');
+    const costs = readCosts();
     let mileage = 0;
     const car = subtype === '汽车';
     if (car && field('mileage').value.trim()) {
@@ -455,11 +513,11 @@ export function openItemForm(ctx, item = null) {
       mileage = Number(value);
     }
     return {
-      id: ctx.uuid(), expenses, cities: [], sale: 0, fee: 0, ...item,
-      name, category: cat, sub: subtype, date, method, price, ...art.data(),
+      id: ctx.uuid(), cities: [], sale: 0, fee: 0, ...item,
+      name, category: cat, sub: subtype, ...costs, ...art.data(),
       brand: field('brand').value.trim(), model: field('model').value.trim(),
       mileage: car ? mileage : item?.mileage || 0, energy: car ? field('energy').value : item?.energy || '',
-      status, endDate, expiry, single, autoExpired:false, idleDate: status === 'idle' ? item?.idleDate || date : ''
+      autoExpired:false, idleDate: costs.status === 'idle' ? item?.idleDate || costs.date : ''
     };
   });
 }
@@ -602,13 +660,16 @@ export function openEnd(ctx, item, selected = null) {
     const box = get('.hf-settlement');
     const conflict = get('[data-conflict]');
     conflict.hidden = true;
+    for (const button of ui.form.querySelectorAll('[data-day]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.day === field('date').value));
+    }
     try {
       const record = build();
       const total = net(record, ctx.today);
       const daily = cost(record, ctx.today);
       box.innerHTML = `<div><span>持有天数</span><strong>${days(record,ctx.today)} 天</strong></div>
-        <div><span>${total < 0 ? '实际净收入' : '实际净支出'}</span><strong>${ctx.money(Math.abs(total))}</strong></div>
-        <div><span>${daily < 0 ? '日均净收益' : '最终日均成本'}</span><strong>${ctx.money(Math.abs(daily))}</strong></div>`;
+        <div><span>${ctx.hidden ? '结算金额' : total < 0 ? '实际净收入' : '实际净支出'}</span><strong>${ctx.money(Math.abs(total))}</strong></div>
+        <div><span>${ctx.hidden ? '日均结算' : daily < 0 ? '日均净收益' : '最终日均成本'}</span><strong>${ctx.money(Math.abs(daily))}</strong></div>`;
       box.hidden = false;
     } catch (reason) {
       if (!reason.input) throw reason;

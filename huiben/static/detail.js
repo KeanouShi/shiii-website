@@ -1,54 +1,67 @@
 import {days,net,shift,cost,held,totalFees,stateText} from './cost.js';
 import {$,escape,icon,picture} from './ui.js';
 
-// 曲线和指针共用同一组自然日数据。对长期持有的物品展示最近半年。
-function chartData(it,ctx){
+// Use the same daily cost function as the shelf. Keep at least a 10% vertical range
+// so a change of a few cents does not look like a price collapse.
+function chart(el,it,ctx,age){
   const last=it.endDate||ctx.today;
-  const age=days(it,last);
-  if(ctx.hidden||it.single||age<=1)return null;
-  const n=([180,90,30,7].find(period=>age>period) || age)-1;
-  const vals=Array.from({length:n+1},(_,i)=>cost(it,shift(last,i-n)));
-  const high=Math.max(...vals),low=Math.min(...vals);
-  const points=vals.map((v,i)=>[i*340/n,high===low?42:7+66*(high-v)/(high-low)]);
-  return {last,n,vals,points};
-}
-function graph(data){
-  const {n,points}=data;
-  const [x,y]=points[n];
-  const path=points.map(([x,y],i)=>(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)).join(' ');
-  return `<div class="spark">
-    <h3>日均成本 <output>近 ${n+1} 天</output></h3>
-    <div class="curve"><svg viewBox="0 0 340 96" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>
-      <path d="${path} V96 H0Z" fill="url(#area)"/>
-      <path d="${path}" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.1" vector-effect="non-scaling-stroke"/>
-    </svg><i style="left:${x/3.4}%;top:${y/.96}%"></i>
-    <input type="range" aria-label="按日期查看日均成本" min="0" max="${n}" value="${n}"></div>
-  </div>`;
-}
-function bindGraph(el,data,ctx){
-  const range=$('.curve input',el);
-  if(!range)return;
-  const {last,n,vals,points}=data;
-  const move=()=>{
-    const i=Number(range.value),v=vals[i];
-    const label=shift(last,i-n)+' · '+ctx.money(v);
-    $('output',el).textContent=label;
-    range.setAttribute('aria-valuetext',label);
-    $('.curve i',el).style.cssText=`left:${i*100/n}%;top:${points[i][1]/.96}%`;
-  };
-  range.oninput=move;
-  range.onpointermove=e=>{
-    if(e.pointerType==='mouse' && e.buttons===0){
+  const periods=[7,30,90].filter(n=>n<age);
+  periods.push(Math.min(180,age));
+  const header=$('.spark h3',el), panel=$('.plot',el);
+  if(periods.length>1){
+    header.insertAdjacentHTML('beforeend',`<span class="periods">${periods.map(n=>
+      `<button type="button" data-period="${n}" aria-label="近${n}天">${n} 天</button>`).join('')}</span>`);
+    header.onclick=e=>{
+      const n=Number(e.target.closest('button')?.dataset.period);
+      if(n)draw(n);
+    };
+  }
+  const label=v=>(v<0?'净收益 ':'')+ctx.money(Math.abs(v));
+  function draw(length){
+    header.querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',String(+btn.dataset.period===length)));
+    const n=length-1;
+    const dates=Array.from({length},(_,i)=>shift(last,i-n));
+    const vals=dates.map(day=>cost(it,day));
+    const high=Math.max(...vals),low=Math.min(...vals);
+    const span=Math.max(1,high-low,Math.abs(high)*.10,Math.abs(low)*.10);
+    const y=vals.map(v=>50+(high/2+low/2-v)*80/span);
+    const x=i=>i*100/n;
+    const path=y.map((h,i)=>(i?'L':'M')+(i*340/n).toFixed(2)+' '+h.toFixed(2)).join(' ');
+    const tick=i=>`<span>${dates[i].replaceAll('-','/')} <b>${label(vals[i])}</b></span>`;
+    panel.innerHTML=`<div class="curve">
+      <svg viewBox="0 0 340 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>
+        <path d="M0 10H340M0 50H340M0 90H340" stroke="currentColor" stroke-opacity=".17" stroke-dasharray="3 5" fill="none"/>
+        <path d="${path} V100 H0Z" fill="url(#area)"/>
+        <path d="${path}" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <i></i><span class="guide"></span>
+      <input type="range" aria-label="按日期查看日均成本" min="0" max="${n}" value="${n}">
+    </div>
+    <div class="axis">${tick(0)}${tick(n)}</div>
+    <output></output>`;
+    const range=$('input',panel);
+    const read=(i,active=true)=>{
+      const text=dates[i]+' · '+label(vals[i]);
+      range.value=i;
+      range.setAttribute('aria-valuetext',text);
+      $('i',panel).style.cssText=`left:${x(i)}%;top:${y[i]}%`;
+      $('.guide',panel).style.left=x(i)+'%';
+      panel.classList.toggle('reading',active);
+      $('output',panel).textContent=active?text:'';
+    };
+    range.oninput=()=>read(+range.value);
+    range.onpointermove=e=>{
+      if(e.pointerType!=='mouse'||e.buttons)return;
       const r=range.getBoundingClientRect();
-      range.value=Math.round(n*(e.clientX-r.left)/r.width);
-      move();
-    }
-  };
-  range.onpointerleave=e=>{
-    if(e.pointerType!=='mouse')return;
-    range.value=n;move();$('output',el).textContent=`近 ${n+1} 天`;
-  };
+      read(Math.max(0,Math.min(n,Math.round(n*(e.clientX-r.left)/r.width))));
+    };
+    range.onpointerleave=e=>{if(e.pointerType==='mouse')read(n,false)};
+    range.onblur=()=>read(n,false);
+    range.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();read(n,false)}};
+    read(n,false);
+  }
+  draw(periods.find(p=>p>=30)||periods.at(-1));
 }
 export function detail(el,it,ctx,mobile=false){
   const {money,hidden,today,round}=ctx;
@@ -56,7 +69,7 @@ export function detail(el,it,ctx,mobile=false){
   const daily=cost(it,today),paid=net(it,today),fees=totalFees(it,today);
   const fixed=it.category==='会员订阅' && it.expiry && (active||it.status==='expired');
   const rate=money(Math.abs(daily));
-  const plot=chartData(it,ctx);
+  const plot=!hidden&&!it.single&&n>1;
   const status=it.single?'单次消费':(it.status==='active'?'已持有':stateText[it.status]+' · 持有')+` ${n} 天`;
   const pair=(label,amount)=>`<div><span>${label}</span><strong>${money(amount,true)}</strong></div>`;
   const record=(label,when,value,cmd)=>`<button class="record" data-act="${cmd}"><span>${escape(label)}<small>${escape(when)}</small></span><b>${value}</b>${icon('chevron',15)}</button>`;
@@ -67,18 +80,18 @@ export function detail(el,it,ctx,mobile=false){
     <h3>汽车足迹<button data-act="city">${icon('pin',16)}记录城市</button></h3>
     <p class="cities">${it.cities?.map(c=>`<span>${escape(c)}</span>`).join('')||'还没有记录去过的城市'}</p>
     <button class="record" data-act="edit"><span>累计里程</span><b>${it.mileage?it.mileage.toLocaleString('zh-CN')+' 公里':'填写里程'}</b>${icon('chevron',15)}</button>
-    ${it.mileage?`<div class="line-item">每公里成本 <b>${money(paid/it.mileage)}</b></div>`:''}
+    ${it.mileage?`<div class="line-item">${hidden?'每公里':paid<0?'每公里净收益':'每公里成本'} <b>${money(Math.abs(paid)/it.mileage)}</b></div>`:''}
   </section>`:'';
   el.innerHTML=`${mobile?'':`<div class="pane-title"><h2>物品详情</h2><button class="jump" data-act="jump">${it.sub==='汽车'?'汽车足迹':'收支明细'} ${icon('down',14)}</button>${round('more','更多操作','more',24)}</div>`}
     <div class="hero-art">${picture(it)}</div>
     <div class="caption">
       <h2>${escape(it.name)}</h2>
       <p>${status}${active&&it.expiry?' · '+escape(it.expiry)+' 到期':''}</p>
-      <div class="price ${rate.length>10?'long':''}">${daily<0&&!hidden?'<small>净收益 </small>':''}${rate}${it.single||hidden?'':'<small>/天</small>'}</div>
+      <div class="price ${rate.length>10?'long':''}${!hidden&&daily<0?' gain':''}">${daily<0&&!hidden?'<small>净收益 </small>':''}${hidden?rate:'<i>¥</i>'+rate.slice(1)}${it.single||hidden?'':'<small>/天</small>'}</div>
     </div>
     <div class="pair">${pair(it.method==='自己购买'?'购入金额':'实付金额',it.price)}${pair('追加费用',fees)}
-      ${sold?pair('出售金额',it.sale)+pair('交易费用',it.fee):''}</div>
-    ${plot?graph(plot):active&&!hidden&&n===1?'<div class="one-day">今天是第 1 天，明天起可以查看成本变化。</div>':''}
+      ${sold?pair('出售金额',it.sale)+pair('交易费用',it.fee||0):''}</div>
+    ${plot?'<div class="spark"><h3>日均成本</h3><div class="plot"></div></div>':active&&!hidden&&n===1?'<div class="one-day">今天是第 1 天，明天起可以查看成本变化。</div>':''}
     <div class="actions">
       <button data-act="expense" class="btn primary">${icon('plus',22)}添加费用</button>
       <button data-act="${active?'end':it.single||renewal?'edit':'end'}" class="btn">${active?endLabel:it.single?'编辑记录':renewal?'修改期限':'修改结算'}</button>
@@ -87,15 +100,15 @@ export function detail(el,it,ctx,mobile=false){
     <section class="supplement">
       <h3>收支明细 <button data-act="edit">${icon('edit',16)}编辑物品</button></h3>
       <p class="info">${escape(info.join(' · '))}</p>
-      ${!active&&!it.single?record(stateText[it.status],it.endDate,sold?money(it.sale-it.fee):'','end'):''}
+      ${!active&&!it.single?record(stateText[it.status],it.endDate,sold?money(it.sale-(it.fee||0)):'','end'):''}
       ${it.expenses.map((e,i)=>({...e,i})).sort((a,b)=>b.date.localeCompare(a.date)||b.i-a.i).map(e=>record(e.type,e.date,money(e.amount),'fee-'+e.i)).join('')}
       ${record(it.method,it.date,money(it.price),'edit')}
-      <div class="line-item">${paid<0?'净收益':'净支出'} <b>${money(Math.abs(paid))}</b></div>
+      <div class="line-item">${hidden?'收支净额':paid<0?'净收益':'净支出'} <b>${money(Math.abs(paid))}</b></div>
     </section>
     ${!hidden&&active&&!fixed?`<section class="supplement"><h3>再用一段时间</h3><p class="info">假设不再追加费用，预计每天花费</p>
       <div class="future">${[30,90,365].map(d=>pair(d+' 天后',cost(it,shift(today,d)))).join('')}</div></section>`:''}
     <div class="explain">${it.single?'单次消费单独汇总，不计入持有物品日均。':fixed?'日均按整个会员有效期分摊，含起止当天。':'日均成本 =（实付金额 + 追加费用 + 交易费用 − 出售金额）÷ 持有天数。获取日和结束日都计入。'}</div>`;
-  if(plot)bindGraph(el,plot,ctx);
+  if(plot)chart(el,it,ctx,n);
   el.onclick=e=>{
     const b=e.target.closest('button');if(!b)return;
     const act=b.dataset.act||b.dataset.cmd;

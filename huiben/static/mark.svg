@@ -1,10 +1,21 @@
-<svg viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg">
-<defs>
-<linearGradient id="a" x1="0" y1="0" x2="0.7" y2="1"><stop stop-color="#846cfe"/><stop offset="1" stop-color="#3c23f6"/></linearGradient>
-<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c5afff"/><stop offset="1" stop-color="#7752fc"/></linearGradient>
-<path id="t" d="M4 10 19 2.6Q22 1 25 2.6L40 10Q44 12 40 15L25 22.5Q22 24 19 22.5L4 15Q0 12 4 10"/>
-</defs>
-<use href="#t" y="18" fill="url(#a)"/><use href="#t" y="15" fill="#d7cfff"/>
-<use href="#t" y="10" fill="url(#a)"/><use href="#t" y="7" fill="#e7dcff"/>
-<use href="#t" y="3" fill="url(#a)"/><use href="#t" fill="url(#b)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2=".6" y2="1">
+      <stop stop-color="#ccbdff"/><stop offset=".38" stop-color="#9d82ff"/><stop offset=".82" stop-color="#5039dd"/><stop offset="1" stop-color="#3520ab"/>
+    </linearGradient>
+    <linearGradient id="mint" x2=".54" y2="1">
+      <stop stop-color="#aa91ff"/><stop offset=".46" stop-color="#7552ff"/><stop offset="1" stop-color="#4930f2"/>
+    </linearGradient>
+    <path id="yuan" d="M21 19 32 32 43 19M22 32H42M22 40H42M32 33V47"/>
+  </defs>
+  <g transform="rotate(-10 32 32)">
+    <circle cx="31" cy="34" r="28.5" fill="url(#edge)"/>
+    <circle cx="32" cy="31" r="28.5" fill="url(#mint)" stroke="#b8a9ff" stroke-width=".9"/>
+    <circle cx="32" cy="31" r="23.4" stroke="#fff" stroke-opacity=".26" stroke-width="1.6"/>
+    <g stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#yuan" stroke="#4020c6" transform="translate(0 1.8)"/>
+      <use href="#yuan" stroke="white"/>
+    </g>
+  </g>
+  <path d="M52 1Q54 10 62 11Q54 13 52 22Q50 13 41 11Q50 9 52 1" fill="#ffbd38" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/>
 </svg>

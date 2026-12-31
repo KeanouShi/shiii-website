@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cost, current, shift, yuan } from './static/cost.js';
-import { flow, span, valueOn } from './static/overview.js';
+import { flow, span, valueOn, netLabel, series, renderOverview } from './static/overview.js';
 
 // 固定为第二季度首日。当前区间只到今天，历史区间含首尾两天。
 const today = '2024-04-01', first = '2024-02-28';
@@ -67,4 +67,39 @@ const haircut = {date:first, endDate:first, price:5000, status:'used', single:tr
 assert.equal(valueOn([haircut], 'once', '2024-02-27', cost), 0);
 assert.equal(valueOn([haircut], 'once', today, cost), 5000);
 
-console.log('总览的日期区间、收支、日均成本、历史结算和消费分组测试通过');
+// 收入和支出应从数值正负判断。隐藏金额时文案、曲线与排行不能泄露方向。
+assert.equal(netLabel(flow(assets,q2).out,false),'净收入');
+assert.equal(netLabel(0,false),'净支出');
+assert.equal(netLabel(8765,true),netLabel(-8765,true));
+const single = series(today,today,()=>123);
+assert.equal(single.line,'180.00,48.00');
+assert.equal(single.last,123);
+const samples = [];
+const sampled = series('2020-02-28',today,date=>{samples.push(date);return -1234});
+assert.equal(samples.length,367);
+assert.equal(samples[0],'2020-02-28');
+assert.equal(samples.at(-1),today);
+assert.equal(sampled.x(sampled.days),356);
+assert.equal(sampled.y(-1234),48);
+assert.ok(samples.every((day,i)=>i===0 || samples[i-1]<day));
+
+const oldDocument = globalThis.document;
+try {
+  let page;
+  globalThis.document = {createElement:()=>({querySelector:()=>null})};
+  const root = {replaceChildren:child=>page=child};
+  const items = [{...watch,id:'abc',name:'手表',sub:'腕表',category:'珠宝配饰',sale:50000}];
+  const ctx = {items,today,cost,escape:String,icon:()=>'',picture:()=>'',money:yuan};
+  renderOverview(root,ctx);
+  page.onclick({target:{closest:()=>({dataset:{act:'group',v:'past'}})}});
+  assert.match(page.innerHTML,/最终净收益/);
+  assert.match(page.innerHTML,/净收益 ¥[0-9.]+.天/);
+  renderOverview(root,{...ctx,hidden:true,money:()=>'••••'});
+  assert.match(page.innerHTML,/最终净收支/);
+  assert.doesNotMatch(page.innerHTML,/净收益|日均成本最高|¥|ov-spark|ov-plot/);
+  assert.match(page.innerHTML,/按数量/);
+} finally {
+  if (oldDocument) globalThis.document=oldDocument;
+  else delete globalThis.document;
+}
+console.log('总览的日期区间、收支方向、日均成本、历史结算、消费分组、曲线采样和隐私测试通过');

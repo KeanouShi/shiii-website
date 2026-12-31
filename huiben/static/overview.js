@@ -32,7 +32,13 @@ export function flow(items, { start, end }) {
   return { added: newItems.length, purchases, fees, sales, out: purchases + fees - sales };
 }
 
-function categoryChart(rows, metric, ctx) {
+// Avoid exposing the sign of private balances through changing labels.
+export function netLabel(value, hidden, expense='净支出', income='净收入') {
+  if (hidden) return '净收支';
+  return value < 0 ? income : expense;
+}
+
+function categoryChart(rows, metric, ctx, selected) {
   const map = new Map();
   for (const { item, values } of rows) {
     const key = item.category;
@@ -40,18 +46,22 @@ function categoryChart(rows, metric, ctx) {
   }
   const data = [...map].sort((a,b) => b[1] - a[1]);
   const total = count(data, pair => pair[1]);
-  const masked = ctx.hidden && metric !== 'qty';
-  if (!data.length) return '<p class="ov-blank">暂无符合条件的记录</p>';
-  return data.map(([key, value]) => {
-    const ratio = total === 0 ? 0 : value * 100 / total;
-    const percent = ratio > 0 && ratio < 0.1 ? '&lt;0.1' : +ratio.toFixed(1);
-    return `<div class="ov-line">
-      <span>${ctx.escape(key)}${masked ? '' : `<small>${percent}%</small>`}</span>
-      <strong>${metric === 'qty' ? value + ' 件' : ctx.money(value)}</strong>
-      <svg aria-hidden="true" height="6" width="100%"><rect x="0" width="100%" height="6" rx="3"/>
-      <rect x="0" width="${masked ? 0 : ratio}%" height="6" rx="3"/></svg>
-    </div>`;
-  }).join('');
+  if (!data.length) return '<p class="ov-blank">当前没有在用物品，可切换到历史物品查看结算。</p>';
+  if (!total) return '<p class="ov-blank">该项合计为零，暂时无法计算占比。试试切换为数量。</p>';
+  const segments = data.map(([,value],i) =>
+    `<i style="--tone:var(--c${i%6});width:${100*value/total}%"></i>`).join('');
+  return `<div class="ov-bar" aria-hidden="true">${segments}</div>` +
+    data.map(([key,value],i) => {
+      const ratio = value * 100 / total;
+      const percent = ratio > 0 && ratio < 0.1 ? '&lt;0.1' : +ratio.toFixed(1);
+      return `<button class="ov-line" data-act="category" data-cat="${ctx.escape(key)}"
+          aria-pressed="${selected===key}" title="查看${ctx.escape(key)}排行">
+        <i style="--tone:var(--c${i%6})"></i>
+        <span>${ctx.escape(key)}</span><small>${percent}%</small>
+        <strong>${metric === 'qty' ? value + ' 件' : ctx.money(value)}</strong>
+        ${ctx.icon('chevron',14)}
+      </button>`;
+    }).join('');
 }
 
 // Recompute daily held cost based on what was actually in inventory on that date.
@@ -67,26 +77,49 @@ export function valueOn(items, group, day, cost) {
   });
 }
 
-function trend(items, group, { start, end }, ctx) {
-  const tag = group === 'once' ? '累计消费' : group === 'past' ? '累计结算' : '日均成本';
-  if (ctx.hidden || end === start) return '';
-  const spanDays = dateNum(end) - dateNum(start);
-  const n = Math.min(366, spanDays);
-  const data = Array.from({ length:n + 1 }, (_, i) => {
-    const date = shift(start, Math.round(i / n * spanDays));
-    return { date, value:valueOn(items, group, date, ctx.cost) };
+// Evenly spaced calendar-day samples. The live marker uses the exact day,
+// not an interpolation between two samples when the range exceeds a year.
+export function series(start, end, read, limit = 366) {
+  const days = dateNum(end) - dateNum(start);
+  const steps = Math.min(days, limit);
+  const data = Array.from({length: steps + 1}, (_,i) => {
+    const offset = steps ? Math.round(i * days / steps) : 0;
+    return {offset, value: read(shift(start, offset))};
   });
-  const vals = data.map(v => v.value);
-  const min = Math.min(...vals), max = Math.max(...vals);
-  const points = data.map(({ value }, i) => [
-    (4 + 352 * i / n).toFixed(2),
-    max === min ? 48 : (90 - (value-min) / (max-min) * 80).toFixed(2)
-  ]);
-  const line = points.map(p => p.join(',')).join(' ');
+  const values = data.map(point => point.value);
+  const min = Math.min(...values), max = Math.max(...values);
+  const x = offset => days ? 4 + 352 * offset / days : 180;
+  const y = value => max === min ? 48 : 90 - (value-min) / (max-min) * 80;
+  const line = data.map(p => x(p.offset).toFixed(2) + ',' + y(p.value).toFixed(2)).join(' ');
+  return { days, x, y, line, last:values[steps], min, max };
+}
+
+function sparkline(first, today, read) {
+  const days = Math.min(30,dateNum(today)-dateNum(first)+1);
+  if (days < 2) return '';
+  const {line,y,last} = series(shift(today,1-days),today,read);
+  return `<div class="ov-spark"><svg width="100%" height="45" viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="ov-spark-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="currentColor" stop-opacity=".2"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+    </linearGradient></defs>
+    <polygon points="4,96 ${line} 356,96" fill="url(#ov-spark-fill)"/>
+    <polyline points="${line}" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2" stroke-linejoin="round"/>
+    </svg><i style="top:${y(last)/.96}%"></i><span>近 ${days} 天</span></div>`;
+}
+
+function trendAmount(value, money) {
+  return value < 0 ? '净收益 ' + money(-value) : money(value);
+}
+
+function trend(group, { start, end }, ctx, read) {
+  const tag = group === 'once' ? '累计消费' : group === 'past' ? '累计结算' : '日均成本';
+  if (ctx.hidden) return '';
+  if (end === start) return `<p class="ov-single">仅有一天数据，切换周期可查看更长趋势。</p>`;
+  const {days,line,last,y,min,max} = series(start,end,read);
   return `<div class="ov-trend">
     <div class="ov-flex"><span>${tag}趋势</span>
-      <output><span>${shortDate(end)}</span> <b>${ctx.money(vals[n])}</b></output></div>
-    <div class="ov-plot">
+      <output><span>${shortDate(end)}</span> <b>${trendAmount(last, ctx.money)}</b></output></div>
+    <div class="ov-plot" data-min="${min}" data-max="${max}">
       <svg width="100%" height="96" viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="ov-lavender" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="currentColor" stop-opacity=".24"/>
@@ -94,9 +127,9 @@ function trend(items, group, { start, end }, ctx) {
         </linearGradient></defs>
         <polygon points="4,96 ${line} 356,96" fill="url(#ov-lavender)"/>
         <polyline points="${line}" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2.3" stroke-linejoin="round"/>
-        <circle cx="356" cy="${points[n][1]}" r="3.7" fill="currentColor" stroke="var(--surface)" stroke-width="1.5"/>
       </svg>
-      <input type="range" aria-label="逐日查看${tag}" min="0" max="${spanDays}" value="${spanDays}" aria-valuetext="${shortDate(end)} ${ctx.money(vals[n])}">
+      <i style="left:${356/3.6}%;top:${y(last)/.96}%"></i>
+      <input type="range" aria-label="逐日查看${tag}" min="0" max="${days}" value="${days}" aria-valuetext="${shortDate(end)} ${trendAmount(last, ctx.money)}">
     </div>
     <div class="ov-flex ov-baseline"><span>${shortDate(start)}</span><span>${shortDate(end)}</span></div>
   </div>`;
@@ -129,10 +162,13 @@ function rankList(rows, rank, expanded, ctx) {
     let result;
     if (rank === 'added' || rank === 'sold') result = shortDate(rank === 'sold' ? it.endDate : it.date);
     else if (rank === 'long' || rank === 'idle') result = value(record) + ' 天';
-    else if (rank === 'low' || rank === 'high') result = money(record.values.daily) + (hidden ? '' : '/天');
+    else if (rank === 'low' || rank === 'high') {
+      const daily = record.values.daily;
+      result = hidden ? money(daily) : (daily<0 ? '净收益 ' : '') + money(Math.abs(daily)) + '/天';
+    }
     else result = money(value(record));
     return `<button class="ov-rank" data-item="${escape(it.id)}">
-      <small>${index + 1}</small><span class="ov-img">${ctx.picture(it)}</span>
+      <small>${index + 1}</small><span class="ov-img">${ctx.picture(it,index>=5)}</span>
       <span class="ov-name">${escape(it.name)}<small>${escape(it.sub)} · ${stateText[it.status]}</small></span>
       <strong>${escape(result)}</strong>
     </button>`;
@@ -151,7 +187,7 @@ function switcher(name, label, values, selected) {
     Object.entries(values).map(([key,text]) =>
       `<button data-act="${name}" data-v="${key}" aria-pressed="${key===selected}">${text}</button>`).join('') + '</div>';
 }
-const stat = (label, value) => `<div class="ov-stat"><span>${label}</span><strong>${value}</strong></div>`;
+const stat = (label, value) => `<div class="ov-stat${String(value).length>12?' ov-wide':''}"><span>${label}</span><strong>${value}</strong></div>`;
 
 export function renderOverview(root, ctx) {
   const { today, escape, icon, money, hidden } = ctx;
@@ -160,11 +196,11 @@ export function renderOverview(root, ctx) {
   const page = document.createElement('div');
   page.className = 'ov';
   root.replaceChildren(page);
-  let scope = 'all', custom = new Set(categories), choosing = false;
+  let category = null, scope = 'all', custom = new Set(categories), choosing = false;
   let group = items.length && !items.some(it => kinds(it)==='assets') ? kinds(items[0]) : 'assets';
   let metric = group === 'once' ? 'price' : 'daily';
   let interval = 'month', offset = 0, rank = group === 'once' ? 'added' : 'high', expanded = false;
-  if (views.has(ctx.items)) ({scope,custom,group,metric,interval,offset,rank,expanded} = views.get(ctx.items));
+  if (views.has(ctx.items)) ({scope,custom,group,metric,interval,offset,rank,expanded,category} = views.get(ctx.items));
   const inScope = it => scope === 'all' || (scope === 'custom' ? custom.has(it.category) :
     it.category !== '房产' && (scope !== 'both' || it.category !== '交通工具'));
   function scoped() {
@@ -177,6 +213,8 @@ export function renderOverview(root, ctx) {
       <div><button data-act="check">${custom.size === categories.length ? '清空' : '全选'}</button>
         <button data-act="cancel">取消</button><button data-act="apply">应用筛选</button></div></div>`;
   }
+  // Share day calculations across both charts and sorting changes.
+  const cached = new Map();
   function draw(focusSelector) {
     const selection = scoped();
     const once = group==='once', past = group==='past', daily = !once && !past;
@@ -188,14 +226,23 @@ export function renderOverview(root, ctx) {
     const purchases = count(active,it => it.price), fees = count(active,it => totalFees(it,today));
     const dailyTotal = count(shown,r => r.values.daily);
     const sales = count(selection, proceeds);
-    const headline = daily ? '当前日均成本' : once ? '累计消费' : '最终净支出';
     const headlineAmount = daily ? dailyTotal : purchases + fees - sales;
+    const headline = daily ? '当前日均成本' : once ? '累计消费' :
+      '最终' + netLabel(headlineAmount, hidden, '净支出', '净收益');
+    const ranked = hidden && ['high','low','price','fees'].includes(rank) ? 'added' : rank;
+    const read = day => {
+      if (!cached.has(day)) cached.set(day,valueOn(selection,group,day,ctx.cost));
+      return cached.get(day);
+    };
     const measures = { ...(daily ? {daily:'日均成本'}:{}), price:'购入金额', fees:'追加费用', qty:'数量' };
     const ranks = {
       ...(!once ? { high:'日均成本最高', low:'日均成本最低' } : {}),
       price:'购入金额最高', fees:'追加费用最多', ...(!once ? {long:'持有时间最长'}:{}),
       ...(daily ? {idle:'闲置时间最长'}:{}), added:'最近购入', ...(!once ? {sold:'最近出售'}:{})
     };
+    if (hidden) {
+      for (const key of ['low','high','price','fees']) delete ranks[key];
+    }
     const first = selection.reduce((d,it) => it.date < d ? it.date : d, today);
     let period = span(today, first, interval, offset);
     if (period.end < first) period = span(today, first, interval, offset=0);
@@ -203,8 +250,8 @@ export function renderOverview(root, ctx) {
     const privacy = hidden ? '显示金额' : '隐藏金额';
     const visibleScope = scope === 'custom' ? {chosen:'已选 '+custom.size+' 类', ...scopes, custom:'修改自选分类'} : scopes;
     const selectedScope = choosing ? 'custom' : scope==='custom' ? 'chosen' : scope;
-    const countLabel = (daily ? (group==='period'?'使用中 ':'持有 ') : past?'已结束 ':'已记录 ') + active.length + (once ? ' 笔' : ' 件');
-    views.set(ctx.items, {scope,custom,group,metric,interval,offset,rank,expanded});
+    const countLabel = (daily ? '持有 ' : past?'已结束 ':'已记录 ') + active.length + (once ? ' 笔' : ' 件');
+    views.set(ctx.items, {scope,custom,group,metric,interval,offset,rank,expanded,category});
     page.innerHTML = `<div class="ov-flex ov-title">
       <h1>总览</h1>
       <button aria-label="${privacy}" title="${privacy}" data-act="privacy">${icon(hidden?'eye-off':'eye',22)}</button>
@@ -222,51 +269,66 @@ export function renderOverview(root, ctx) {
     </div>` : `<div class="ov-layout">
       <section class="ov-hero">
         <div class="ov-flex"><h2>${headline}</h2><span>${countLabel}</span></div>
-        <div class="ov-amount ${headlineAmount>=1e8 || headlineAmount<=-1e8?'ov-long':''}">${money(headlineAmount)}${daily && !hidden ? '<small> /天</small>' : ''}</div>
+        <div class="ov-primary">
+          <div class="ov-amount ${!hidden && Math.abs(headlineAmount)>=1e8?'ov-long':''}">${money(Math.abs(headlineAmount))}${daily && !hidden ? '<small> /天</small>' : ''}</div>
+          ${hidden ? '' : sparkline(first,today,read)}
+        </div>
         <div class="ov-pairs">
-          ${stat(daily?'持有物品购入金额':'购入金额',money(purchases))}
+          ${stat(daily?'持有物品实付':'实付金额',money(purchases))}
           ${stat(daily?'持有物品追加费用':'追加费用',money(fees))}
-          ${once ? stat('平均每笔',money(headlineAmount / active.length)) : stat('累计出售净收入',money(sales))}
+          ${once ? stat('平均每笔',money(headlineAmount / active.length)) : stat(hidden?'累计出售结算':'累计出售净收入',money(sales))}
           ${daily ? stat('已结束', (selection.length - active.length)+' 件') : ''}
         </div>
       </section>
       <section class="ov-section ov-cats">
-        <div class="ov-flex"><h2>${daily?'持有物品占比':'分类占比'}</h2>${select('metric','分类指标',measures,metric)}</div>
-        ${categoryChart(shown,metric,ctx)}
+        <div class="ov-flex"><h2>${daily?'持有物品占比':'分类占比'}</h2>${hidden ? '<span class="ov-unit">按数量</span>' : select('metric','分类指标',measures,metric)}</div>
+        ${categoryChart(shown,hidden?'qty':metric,ctx,category)}
       </section>
       <section class="ov-section ov-cash">
         <div class="ov-flex"><h2>收支与趋势</h2>${switcher('interval','统计周期',intervals,interval)}</div>
         ${interval!=='all' ? `<div class="ov-daterow"><button data-act="prev" aria-label="上个周期" ${period.start<=first?'disabled':''}>${icon('chevron',16)}</button>
-          <span>${period.label}</span><button data-act="next" aria-label="下个周期" ${!offset?'disabled':''}>${icon('chevron',16)}</button></div>` : ''}
-        <div class="ov-net ov-flex"><span>净支出</span><strong>${money(cash.out)}</strong></div>
+          ${offset ? `<button data-act="now" title="回到当前周期">${period.label} ${icon('undo',14)}</button>` : `<span>${period.label}</span>`}<button data-act="next" aria-label="下个周期" ${!offset?'disabled':''}>${icon('chevron',16)}</button></div>` : ''}
+        <div class="ov-net ov-flex"><span>${netLabel(cash.out,hidden)}</span><strong>${money(Math.abs(cash.out))}</strong></div>
         <div class="ov-pairs">
           ${stat('新增数量',cash.added+(once?' 笔':' 件'))}${stat('购入金额',money(cash.purchases))}
-          ${stat('追加费用',money(cash.fees))}${stat('出售净收入',money(cash.sales))}
+          ${stat('追加费用',money(cash.fees))}${stat(hidden?'出售结算':'出售净收入',money(cash.sales))}
         </div>
-        ${trend(selection,group,period,ctx)}
+        ${trend(group,period,ctx,read)}
       </section>
       <section class="ov-section ov-ranks">
-        <div class="ov-flex"><h2>${once?'消费':'物品'}排行</h2>${select('rank','排序方式',ranks,rank)}</div>
-        ${rankList(rank==='sold' ? rows : shown,rank,expanded,ctx)}
+        <div class="ov-flex"><h2>${once?'消费':'物品'}排行</h2>${select('rank','排序方式',ranks,ranked)}</div>
+        ${category ? `<button class="ov-clear" data-act="unrank" aria-label="清除排行分类筛选">${escape(category)} ${icon('close',14)}</button>` : ''}
+        ${rankList((ranked==='sold' ? rows : shown).filter(r=>!category || r.item.category===category),ranked,expanded,ctx)}
       </section>
     </div>`}`;
     if (focusSelector) page.querySelector(focusSelector)?.focus({ preventScroll:true });
     if (choosing) page.querySelector('.ov-options input')?.focus({preventScroll:true});
     const slider = page.querySelector('.ov-plot input');
-    if (slider) slider.oninput = () => {
+    if (!slider) return;
+    slider.oninput = () => {
       const date = shift(period.start, +slider.value);
-      const amount = money(valueOn(selection,group,date,ctx.cost));
+      const value = read(date), amount = trendAmount(value,money);
       const output = page.querySelector('.ov-trend output');
       output.querySelector('span').textContent = shortDate(date);
       output.querySelector('b').textContent = amount;
       slider.setAttribute('aria-valuetext', shortDate(date)+' '+amount);
-      const x = 4 + 352 * +slider.value / +slider.max;
-      const line = page.querySelector('.ov-plot polyline');
-      const p = line.points, index = +slider.value / +slider.max * (p.numberOfItems - 1);
-      const l = p.getItem(Math.floor(index)), r = p.getItem(Math.ceil(index));
-      const point = page.querySelector('.ov-plot circle');
-      point.setAttribute('cx', x);
-      point.setAttribute('cy', l.y + (r.y - l.y) * (index - Math.floor(index)));
+      const plot = slider.parentElement;
+      const min = +plot.dataset.min, max = +plot.dataset.max;
+      const point = plot.querySelector('i');
+      point.style.left = (4 + 352 * +slider.value / +slider.max)/3.6 + '%';
+      const y = min===max ? 48 : 90 - (value-min)/(max-min)*80;
+      point.style.top = Math.min(100,Math.max(0,y/.96)) + '%';
+    };
+    slider.onpointermove = e => {
+      if (e.pointerType!=='mouse' || e.buttons) return;
+      const rect = slider.getBoundingClientRect();
+      slider.value = Math.round(((e.clientX-rect.left)/rect.width*360-4)/352 * slider.max);
+      slider.oninput();
+    };
+    slider.onpointerleave = e => {
+      if (e.pointerType !== 'mouse' || slider.matches(':focus-visible')) return;
+      slider.value=slider.max;
+      slider.oninput();
     };
   }
   function updateChooser() {
@@ -277,7 +339,7 @@ export function renderOverview(root, ctx) {
     const key = e.target.dataset.select, v = e.target.value;
     if (key === 'scope') {
       choosing = v === 'custom';
-      if (!choosing) scope = v;
+      if (!choosing) { scope = v; category=null; cached.clear(); }
     } else if (key === 'metric') metric = v;
     else if (key === 'rank') { rank = v; expanded = false; }
     else if (e.target.type === 'checkbox') return updateChooser();
@@ -297,6 +359,17 @@ export function renderOverview(root, ctx) {
       return updateChooser();
     }
     choosing = false;
+    if (['all','apply','group'].includes(act)) { cached.clear(); category=null; }
+    if (act === 'category' || act === 'unrank') {
+      category = b.dataset.cat && b.dataset.cat!==category ? b.dataset.cat : null;
+      expanded = false;
+      if (category) rank = hidden || metric==='qty' ? 'added' : metric==='daily' ? 'high' : metric;
+      draw('[data-select="rank"]');
+      page.querySelector('.ov-ranks').scrollIntoView({
+        block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+      });
+      return;
+    }
     if (act === 'all') scope = 'all';
     if (act === 'apply') {
       scope = 'custom';
@@ -310,6 +383,7 @@ export function renderOverview(root, ctx) {
       offset = 0;
     }
     if (act === 'interval') { interval = v; offset = 0; }
+    if (act === 'now') offset=0;
     if (act === 'prev') offset--;
     if (act === 'next') offset++;
     if (act === 'more') expanded = !expanded;

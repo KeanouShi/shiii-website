@@ -28,12 +28,12 @@
 
 首次安装需核对原 V1 服务、数据目录、Git、Python 3.11、磁盘空间和脚本哈希。将本地审阅过的 `ops/publish.py` 安装为 root 所有的 `/usr/local/sbin/shiii-publish`，权限 755。运行 `sudo /usr/local/sbin/shiii-publish --install`。此操作安装定时器并立即检查一次。发布器自身更新需重新人工审核安装。主站不参与。
 
-1. 在 main 同步修改 package.json、server.py 与版本测试，更新日志。按 README 回归，另在根目录运行 `python3 -B -m unittest discover -s tests`、`node tests/sale.cjs` 和 `node tests/catalog.cjs`（需 Chrome 与 playwright-core，分别使用本机 5211 和 5212 端口及临时库）。
+1. 在 main 同步修改 package.json、server.py、static/app.js 与版本测试，更新日志。按 README 回归，另在根目录运行 `python3 -B -m unittest discover -s tests`、`node tests/sale.cjs`、`node tests/catalog.cjs` 和 `node tests/experience.cjs`（需 Chrome 与 playwright-core，分别使用本机 5211、5212 和 5214 端口及临时库）。
 2. 审核变更并提交。用实际版本号替换下列示例。只有决定上线时才推进生产分支。
 
 ```sh
-git tag v1.2.0
-git push --atomic origin main refs/tags/v1.2.0 HEAD:refs/heads/deploy/production
+git tag v1.3.0
+git push --atomic origin main refs/tags/v1.3.0 HEAD:refs/heads/deploy/production
 ```
 
 3. 检查 `systemctl status shiii-publish.timer`、`journalctl -u shiii-publish.service -n 25` 和 `sudo cat /var/lib/shiii-publish/state.json`。确认 `curl -fsS https://asset.shiii.cn/api/health` 对应标签和完整 SHA。匿名 /api/vault 应为 401，/server.py 与 /huiben.sqlite3 应为 404。

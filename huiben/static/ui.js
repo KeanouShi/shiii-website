@@ -51,11 +51,28 @@ export function modal(title,html) {
   document.body.append(el);
   function close(){el.close();el.remove()}
   el.addEventListener('close',()=>el.remove());
-  $('.sheet-head button',el).onclick=close;
+  const saving=()=>!!$('form[inert],button[type=submit]:disabled',el);
+  $('.sheet-head button',el).onclick=()=>{if(!saving())close()};
+  let dirty=false;
+  const changed=e=>{
+    if(e.target.closest('form') && e.target.type!=='search')dirty=true;
+  };
+  el.addEventListener('input',changed);
+  el.addEventListener('change',changed);
+  el.addEventListener('click',e=>{
+    if(e.target.closest('[data-art],[data-auto],[data-day]'))dirty=true;
+  });
+  const dismiss=e=>{
+    if(saving()){e.preventDefault();return}
+    if(!dirty)return close();
+    e.preventDefault();
+    toast('已保留正在填写的内容，放弃请点右上角关闭');
+  };
+  el.addEventListener('cancel',dismiss);
   el.addEventListener('click',e=>{
     if(e.target===el){
       const {left,right,top,bottom}=el.getBoundingClientRect();
-      if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom) close();
+      if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom) dismiss(e);
     }
   });
   el.showModal();

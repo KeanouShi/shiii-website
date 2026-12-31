@@ -25,7 +25,7 @@ class ServerTests(unittest.TestCase):
         c = self.client
         health = c.get("/api/health").json()
         self.assertEqual(set(health), {"version", "commit"})
-        self.assertEqual(health["version"], "1.2.0")
+        self.assertEqual(health["version"], "1.3.0")
         self.register()
         self.assertEqual(c.get("/api/me").json()["version"], 0)
         self.assertEqual(c.put("/api/vault", json={"version":0, "data":SAMPLE}).status_code, 200)
