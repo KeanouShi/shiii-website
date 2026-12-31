@@ -21,3 +21,23 @@
 ## 回滚
 
 暂停写入并再次备份当前数据库。切回原发布目录和原配置，验证配置后只重启本应用并平滑重载代理。兼容版本继续使用现有数据。如需恢复旧库，先在隔离目录验证备份并核对新增记录，确认无损后再切换。首次部署没有上一版时，停用新增服务并恢复原站点配置，保留数据。复查所有入口和原有服务。
+
+## V1.1 生产分支发布
+
+仅用于已运行 V1 的资产站。与 [Actions](https://docs.github.com/en/actions/reference/security/secure-use) 通过 SSH 推送相比，服务器主动[增量拉取](https://git-scm.com/docs/git-fetch)无需向 GitHub 提供主机密钥，也省去公网 [Webhook 验签入口](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)。代价是约五分钟等待。仓库写入权限必须严格控制，建议保护 main、deploy/production 和 v* 标签。版本标签校验只核对提交，不提供签名认证。
+
+首次安装需核对原 V1 服务、数据目录、Git、Python 3.11、磁盘空间和脚本哈希。将本地审阅过的 `ops/publish.py` 安装为 root 所有的 `/usr/local/sbin/shiii-publish`，权限 755。运行 `sudo /usr/local/sbin/shiii-publish --install`。此操作安装定时器并立即检查一次。发布器自身更新需重新人工审核安装。主站不参与。
+
+1. 在 main 同步修改 package.json、server.py 与版本测试，更新日志。按 README 回归，另在根目录运行 `python3 -B -m unittest discover -s tests` 和 `node tests/sale.cjs`（需 Chrome 与 playwright-core，使用 5211 端口及临时库）。
+2. 审核变更并提交。用实际版本号替换下列示例。只有决定上线时才推进生产分支。
+
+```sh
+git tag v1.1.0
+git push --atomic origin main refs/tags/v1.1.0 HEAD:refs/heads/deploy/production
+```
+
+3. 检查 `systemctl status shiii-publish.timer`、`journalctl -u shiii-publish.service -n 25` 和 `sudo cat /var/lib/shiii-publish/state.json`。确认 `curl -fsS https://asset.shiii.cn/api/health` 对应标签和完整 SHA。匿名 /api/vault 应为 401，/server.py 与 /huiben.sqlite3 应为 404。
+
+发布时要求提交在 main 上、从当前版向前推进、标签与版本一致。使用进程锁防止并发，按提交隔离目录和 V1 环境副本，固定依赖清单位于 /var/lib/shiii-publish/runtime.lock。依赖变化需人工审核。升级前用 [SQLite 在线备份](https://www.sqlite.org/backup.html) 保存一致快照到仅 root 可读的发布状态目录。定期检查磁盘和备份。不要自动恢复旧库，也不要将备份提交到 Git。
+
+暂停用 `sudo systemctl disable --now shiii-publish.timer`，确认发布任务已结束。执行 `sudo /usr/local/sbin/shiii-publish --rollback` 恢复上一版本并核对健康。原 V1 仅检查 /api/me 和原服务目录。健康检查失败自动切回原程序，失败 SHA 不再重复安装。修复故障后发布新提交和新标签，用 `sudo systemctl enable --now shiii-publish.timer` 恢复检查。仅支持数据库结构向后兼容的版本。

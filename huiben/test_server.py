@@ -21,6 +21,16 @@ SAMPLE = {"items": [{"name": "手机", "purchase": 2356.12, "id": "a"}]}
 
 
 class ServerTests(unittest.TestCase):
+    def test_revision_and_health(self):
+        c = self.client
+        health = c.get("/api/health").json()
+        self.assertEqual(set(health), {"version", "commit"})
+        self.assertEqual(health["version"], "1.1.0")
+        self.register()
+        self.assertEqual(c.get("/api/me").json()["version"], 0)
+        self.assertEqual(c.put("/api/vault", json={"version":0, "data":SAMPLE}).status_code, 200)
+        self.assertEqual(c.get("/api/me").json()["version"], 1)
+
     def test_disposal_dates(self):
         from datetime import datetime, timedelta
         from zoneinfo import ZoneInfo

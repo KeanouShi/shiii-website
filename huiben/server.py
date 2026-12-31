@@ -299,11 +299,20 @@ def create_app(data_dir=None, port=PORT, origin=None):
             raise HTTPException(401, "当前账号已变更，请刷新页面。")
         return user
 
+    @app.get("/api/health")
+    def health():
+        with database(path) as db:
+            db.execute("SELECT version, payload FROM vaults LIMIT 0")
+        return {"version": "1.1.0", "commit": os.getenv("HUIBEN_COMMIT", "local")}
+
     @app.get("/api/me")
     def me(request: Request):
         with database(path) as db:
             user = current(db, request, required=False)
-            return {"user": public_user(user) if user else None}
+            if not user:
+                return {"user": None}
+            revision = db.execute("SELECT version FROM vaults WHERE user_id=?", (user["id"],)).fetchone()
+            return {"user": public_user(user), "version": revision["version"]}
 
     @app.post("/api/register")
     def register(request: Request, response: Response, entry: Login = Depends(body(Login))):

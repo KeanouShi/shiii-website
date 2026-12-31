@@ -109,3 +109,4 @@
   .hf-picture{width:64px;height:64px}
   .hf-art-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+.hf-quick{display:flex;gap:8px}.hf-quick button{flex:1;min-height:44px;border-radius:13px;background:var(--soft);font-size:14px}

@@ -36,7 +36,7 @@ async function api(path,body,method=body?'POST':'GET'){
     if(method==='PUT')headers['X-Huiben-Timezone']=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Shanghai';
     if(user) headers['X-Huiben-User']=encodeURIComponent(user.username);
     res=await fetch('/api/'+path,{method,headers,body:body?JSON.stringify(body):undefined,cache:'no-store'});
-  }catch{throw new Error('无法连接本机服务，请确认启动窗口仍在运行。')}
+  }catch{throw new Error('连接失败，请检查网络或服务状态后重试。')}
   const json=await res.json().catch(()=>({error:'服务响应异常，请重试。'}));
   if(!res.ok||json.error){
     if(res.status===401 && user){
@@ -380,7 +380,21 @@ document.addEventListener('visibilitychange',async()=>{
   if(document.hidden)return;
   rollover();
   if(user){
-    try{await api('me').then(data=>{if(!data.user)leave()})}catch{/* 保存时会再验证会话 */}
+    const account=user;
+    const available=()=>user===account && !document.hidden && !$('dialog');
+    try{
+      const state=await api('me');
+      if(user!==account)return;
+      if(!state.user)return leave();
+      if(!available() || state.version<=version || state.version==null)return;
+      const vault=await api('vault');
+      if(!available() || vault.version<=version)return;
+      items=(vault.data?.items||[]).map(it=>current(it,date));
+      version=vault.version;
+      if(!items.some(it=>it.id===focusId)){detailOpen=false;focusId=null}
+      render();
+      toast('已同步其他页面的修改');
+    }catch{/* 保存时会再验证会话和版本 */}
   }
 });
 async function init(){

@@ -1,4 +1,4 @@
-import { cost, net, days, held } from './cost.js';
+import { cost, net, days, held, shift } from './cost.js';
 
 // Editors all submit one complete item. A failed save leaves the form open.
 const METHODS = ['自己购买', '他人赠予', '抽奖获得'];
@@ -464,13 +464,19 @@ export function openEnd(ctx, item, selected = null) {
       </label>
       ${dateInput('date', '结束日期', item.endDate || maxDate, minDate, maxDate)}
     </div>
+    <div class="hf-quick" role="group" aria-label="快捷日期">
+      ${[[minDate,'获取日'],[shift(ctx.today,-1),'昨天'],[ctx.today,'今天']]
+        .filter(([d],i,list) => d >= minDate && d <= maxDate && (i || !list.slice(1).some(([day])=>day===d)))
+        .map(([d,label]) => `<button type="button" data-day="${ctx.escape(d)}">${label}</button>`).join('')}
+    </div>
+    <p class="hf-muted">可选日期 ${ctx.escape(minDate)} 至 ${ctx.escape(maxDate)}</p>
+    <p class="hf-alert" data-conflict hidden role="alert"></p>
     <div class="hf-pair hf-sale">
       ${amountInput('sale', '出售金额', item.status === 'sold' ? item.sale : null)}
       ${amountInput('fee', '交易费用（可选）', item.fee || null)}
     </div>
     <div class="hf-settlement" aria-live="polite"></div>
     <p class="hf-muted">结算后移入历史物品，持有天数停在结束当天。</p>
-    <p class="hf-alert" data-conflict hidden role="alert"></p>
   `, '确认结算', '已更新结算记录');
 
   const { field, get } = ui;
@@ -516,7 +522,13 @@ export function openEnd(ctx, item, selected = null) {
     }
   }
   ui.form.addEventListener('input', refresh);
-  field('status').onchange = refresh;
+  ui.form.addEventListener('change', refresh);
+  for (const button of ui.form.querySelectorAll('[data-day]')) {
+    button.onclick = () => {
+      field('date').value = button.dataset.day;
+      field('date').dispatchEvent(new Event('input', { bubbles:true }));
+    };
+  }
   refresh();
   ui.onSave(() => {
     get('[data-conflict]').hidden = true;
